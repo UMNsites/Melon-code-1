@@ -1,0 +1,1787 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>MELON — Coding Intelligence</title>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@300;400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css">
+<script src="https://cdn.tailwindcss.com"></script>
+<style>
+  :root {
+    --bg: #08080e;
+    --fg: #e8e8f0;
+    --muted: #5e5e78;
+    --accent: #3de8a0;
+    --accent2: #f5a623;
+    --melon: #e8a04c;
+    --melon-dark: #c47a2a;
+    --melon-light: #ffe0a0;
+    --card: rgba(14, 14, 24, 0.85);
+    --border: rgba(61, 232, 160, 0.1);
+    --glow: rgba(61, 232, 160, 0.2);
+    --code-bg: rgba(0,0,0,0.45);
+  }
+  * { margin:0; padding:0; box-sizing:border-box; }
+  body {
+    font-family: 'Space Grotesk', sans-serif;
+    background: var(--bg);
+    color: var(--fg);
+    overflow: hidden;
+    height: 100vh;
+    width: 100vw;
+  }
+  #neuralCanvas {
+    position: fixed;
+    top:0; left:0;
+    width:100%; height:100%;
+    z-index:0;
+  }
+  .glass {
+    background: var(--card);
+    backdrop-filter: blur(28px);
+    -webkit-backdrop-filter: blur(28px);
+    border: 1px solid var(--border);
+  }
+  .accent-glow {
+    box-shadow: 0 0 40px var(--glow), inset 0 0 40px rgba(61,232,160,0.02);
+  }
+  #chatScroll::-webkit-scrollbar { width:5px; }
+  #chatScroll::-webkit-scrollbar-track { background:transparent; }
+  #chatScroll::-webkit-scrollbar-thumb { background:var(--muted); border-radius:5px; }
+  .msg-enter {
+    animation: msgSlide 0.4s cubic-bezier(0.22,1,0.36,1) forwards;
+    opacity:0;
+  }
+  @keyframes msgSlide {
+    from { opacity:0; transform:translateY(18px) scale(0.97); }
+    to { opacity:1; transform:translateY(0) scale(1); }
+  }
+  .cursor-blink::after {
+    content:'▊';
+    color:var(--accent);
+    animation:blink 0.55s step-end infinite;
+    font-size:0.8em;
+    margin-left:1px;
+  }
+  @keyframes blink { 50%{opacity:0;} }
+  .thinking-dot {
+    display:inline-block;
+    width:7px; height:7px;
+    border-radius:50%;
+    background:var(--melon);
+    margin:0 3px;
+    animation:thinkBounce 1.2s ease-in-out infinite;
+  }
+  .thinking-dot:nth-child(2){animation-delay:0.15s;}
+  .thinking-dot:nth-child(3){animation-delay:0.3s;}
+  @keyframes thinkBounce {
+    0%,80%,100%{transform:translateY(0);opacity:0.35;}
+    40%{transform:translateY(-10px);opacity:1;}
+  }
+  #msgInput:focus {
+    outline:none;
+    border-color:rgba(61,232,160,0.35);
+    box-shadow:0 0 24px rgba(61,232,160,0.08);
+  }
+  .stat-fill { transition:width 0.6s cubic-bezier(0.22,1,0.36,1); }
+  .status-dot {
+    width:9px; height:9px;
+    border-radius:50%;
+    background:var(--accent);
+    box-shadow:0 0 10px var(--accent);
+    animation:statusPulse 2s ease-in-out infinite;
+  }
+  @keyframes statusPulse {
+    0%,100%{opacity:1;box-shadow:0 0 10px var(--accent);}
+    50%{opacity:0.4;box-shadow:0 0 18px var(--accent);}
+  }
+  .user-msg {
+    background:linear-gradient(135deg,rgba(61,232,160,0.07),rgba(61,232,160,0.02));
+    border:1px solid rgba(61,232,160,0.1);
+  }
+  .ai-msg {
+    background:rgba(255,255,255,0.025);
+    border:1px solid rgba(255,255,255,0.05);
+  }
+  .top-line {
+    height:2px;
+    background:linear-gradient(90deg,transparent 5%,var(--melon) 30%,var(--accent) 50%,var(--melon) 70%,transparent 95%);
+    opacity:0.5;
+  }
+  /* Code blocks */
+  .melon-code {
+    font-family:'JetBrains Mono',monospace;
+    background:var(--code-bg);
+    border:1px solid rgba(61,232,160,0.1);
+    border-radius:8px;
+    padding:14px 16px;
+    margin:8px 0;
+    font-size:12.5px;
+    line-height:1.65;
+    overflow-x:auto;
+    color:#c8d0e0;
+    position:relative;
+  }
+  .melon-code .kw { color:#c792ea; }
+  .melon-code .fn { color:#82aaff; }
+  .melon-code .str { color:#c3e88d; }
+  .melon-code .num { color:#f78c6c; }
+  .melon-code .cmt { color:#546e7a; font-style:italic; }
+  .melon-code .op { color:#89ddff; }
+  .melon-code .tag { color:#f07178; }
+  .melon-code .attr { color:#ffcb6b; }
+  .melon-code .type { color:#ffcb6b; }
+  .melon-code .bool { color:#ff5370; }
+  .code-lang {
+    position:absolute;
+    top:6px; right:10px;
+    font-size:10px;
+    color:var(--muted);
+    font-family:'JetBrains Mono',monospace;
+    text-transform:uppercase;
+    letter-spacing:0.5px;
+  }
+  .copy-btn {
+    position:absolute;
+    top:5px; right:60px;
+    background:rgba(255,255,255,0.06);
+    border:1px solid rgba(255,255,255,0.08);
+    color:var(--muted);
+    border-radius:4px;
+    padding:2px 8px;
+    font-size:10px;
+    cursor:pointer;
+    font-family:'JetBrains Mono',monospace;
+    transition:all 0.2s;
+  }
+  .copy-btn:hover { background:rgba(255,255,255,0.12); color:var(--fg); }
+  /* Inline code */
+  .melon-inline {
+    font-family:'JetBrains Mono',monospace;
+    background:rgba(61,232,160,0.08);
+    color:var(--accent);
+    padding:1px 6px;
+    border-radius:4px;
+    font-size:0.85em;
+  }
+  @media(prefers-reduced-motion:reduce){
+    *,*::before,*::after{animation-duration:0.01ms!important;transition-duration:0.01ms!important;}
+  }
+  @media(max-width:768px){
+    .sidebar-panel{display:none!important;}
+  }
+</style>
+</head>
+<body>
+
+<canvas id="neuralCanvas"></canvas>
+
+<div class="relative z-10 flex flex-col h-screen w-screen">
+
+  <!-- Top bar -->
+  <header class="glass flex items-center justify-between px-5 py-3 shrink-0" style="border-top:none;border-left:none;border-right:none;">
+    <div class="flex items-center gap-3">
+      <div class="w-10 h-10 rounded-xl flex items-center justify-center relative overflow-hidden" style="background:linear-gradient(135deg,var(--melon),var(--melon-dark));">
+        <i class="fa-solid fa-code text-black text-sm relative z-10"></i>
+        <div class="absolute inset-0 opacity-30" style="background:radial-gradient(circle at 30% 30%,var(--melon-light),transparent 60%);"></div>
+      </div>
+      <div>
+        <h1 class="text-base font-bold tracking-wide" style="color:var(--fg);">MELON</h1>
+        <p class="text-xs" style="color:var(--muted);">Coding Intelligence v4.0</p>
+      </div>
+    </div>
+    <div class="flex items-center gap-5">
+      <div class="hidden sm:flex items-center gap-2 text-xs" style="color:var(--muted);">
+        <div class="status-dot"></div>
+        <span id="statusText">Ready</span>
+      </div>
+      <div class="hidden md:flex items-center gap-4 text-xs" style="color:var(--muted);">
+        <span>Neurons: <span style="color:var(--accent);" id="neuronCount">0</span></span>
+        <span>Synapses: <span style="color:var(--accent);" id="synapseCount">0</span></span>
+        <span>Snippets: <span style="color:var(--melon);" id="snippetCount">0</span></span>
+      </div>
+    </div>
+  </header>
+  <div class="top-line"></div>
+
+  <div class="flex flex-1 overflow-hidden">
+
+    <!-- Sidebar -->
+    <aside class="sidebar-panel glass w-60 shrink-0 p-4 flex flex-col gap-4 overflow-y-auto" style="border-top:none;border-bottom:none;border-left:none;">
+
+      <div>
+        <div class="flex items-center justify-between mb-2">
+          <span class="text-xs font-medium" style="color:var(--muted);">Neural Activity</span>
+          <span class="text-xs font-mono" style="color:var(--accent);" id="activityVal">0%</span>
+        </div>
+        <div class="w-full h-1.5 rounded-full" style="background:rgba(255,255,255,0.05);">
+          <div class="stat-fill h-full rounded-full" id="activityBar" style="width:5%;background:linear-gradient(90deg,var(--accent),#00cc6a);"></div>
+        </div>
+      </div>
+
+      <div>
+        <div class="flex items-center justify-between mb-2">
+          <span class="text-xs font-medium" style="color:var(--muted);">Confidence</span>
+          <span class="text-xs font-mono" style="color:var(--melon);" id="confidenceVal">--</span>
+        </div>
+        <div class="w-full h-1.5 rounded-full" style="background:rgba(255,255,255,0.05);">
+          <div class="stat-fill h-full rounded-full" id="confidenceBar" style="width:0%;background:linear-gradient(90deg,var(--melon),var(--melon-dark));"></div>
+        </div>
+      </div>
+
+      <div>
+        <div class="flex items-center justify-between mb-2">
+          <span class="text-xs font-medium" style="color:var(--muted);">Memory</span>
+          <span class="text-xs font-mono" style="color:var(--fg);" id="memoryVal">0 KB</span>
+        </div>
+        <div class="w-full h-1.5 rounded-full" style="background:rgba(255,255,255,0.05);">
+          <div class="stat-fill h-full rounded-full" id="memoryBar" style="width:0%;background:linear-gradient(90deg,#8888ff,#aa66ff);"></div>
+        </div>
+      </div>
+
+      <hr style="border-color:var(--border);">
+
+      <div>
+        <p class="text-xs font-medium mb-3" style="color:var(--muted);">Languages</p>
+        <div class="flex flex-col gap-1.5">
+          <div class="flex items-center gap-2 text-xs"><i class="fa-solid fa-check" style="color:var(--accent);font-size:9px;"></i> JavaScript</div>
+          <div class="flex items-center gap-2 text-xs"><i class="fa-solid fa-check" style="color:var(--accent);font-size:9px;"></i> Python</div>
+          <div class="flex items-center gap-2 text-xs"><i class="fa-solid fa-check" style="color:var(--accent);font-size:9px;"></i> HTML / CSS</div>
+          <div class="flex items-center gap-2 text-xs"><i class="fa-solid fa-check" style="color:var(--accent);font-size:9px;"></i> SQL</div>
+          <div class="flex items-center gap-2 text-xs"><i class="fa-solid fa-check" style="color:var(--accent);font-size:9px;"></i> Bash</div>
+          <div class="flex items-center gap-2 text-xs"><i class="fa-solid fa-check" style="color:var(--accent);font-size:9px;"></i> TypeScript</div>
+          <div class="flex items-center gap-2 text-xs"><i class="fa-solid fa-check" style="color:var(--accent);font-size:9px;"></i> React</div>
+          <div class="flex items-center gap-2 text-xs"><i class="fa-solid fa-check" style="color:var(--accent);font-size:9px;"></i> Node.js</div>
+          <div class="flex items-center gap-2 text-xs"><i class="fa-solid fa-check" style="color:var(--accent);font-size:9px;"></i> C / C++</div>
+          <div class="flex items-center gap-2 text-xs"><i class="fa-solid fa-check" style="color:var(--accent);font-size:9px;"></i> Rust</div>
+          <div class="flex items-center gap-2 text-xs"><i class="fa-solid fa-check" style="color:var(--accent);font-size:9px;"></i> Go</div>
+        </div>
+      </div>
+
+      <hr style="border-color:var(--border);">
+
+      <div>
+        <p class="text-xs font-medium mb-3" style="color:var(--muted);">Quick Prompts</p>
+        <div class="flex flex-col gap-1.5">
+          <button onclick="quickPrompt('Write a fetch wrapper with retry logic in JS')" class="text-left text-xs px-2.5 py-2 rounded-lg transition-all hover:brightness-125" style="background:rgba(255,255,255,0.03);color:var(--muted);border:1px solid rgba(255,255,255,0.05);">Fetch with retry</button>
+          <button onclick="quickPrompt('Python debounce decorator')" class="text-left text-xs px-2.5 py-2 rounded-lg transition-all hover:brightness-125" style="background:rgba(255,255,255,0.03);color:var(--muted);border:1px solid rgba(255,255,255,0.05);">Python debounce</button>
+          <button onclick="quickPrompt('CSS dark mode toggle with transition')" class="text-left text-xs px-2.5 py-2 rounded-lg transition-all hover:brightness-125" style="background:rgba(255,255,255,0.03);color:var(--muted);border:1px solid rgba(255,255,255,0.05);">CSS dark mode</button>
+          <button onclick="quickPrompt('SQL query to find duplicate emails')" class="text-left text-xs px-2.5 py-2 rounded-lg transition-all hover:brightness-125" style="background:rgba(255,255,255,0.03);color:var(--muted);border:1px solid rgba(255,255,255,0.05);">SQL duplicates</button>
+          <button onclick="quickPrompt('Binary search in C')" class="text-left text-xs px-2.5 py-2 rounded-lg transition-all hover:brightness-125" style="background:rgba(255,255,255,0.03);color:var(--muted);border:1px solid rgba(255,255,255,0.05);">C binary search</button>
+        </div>
+      </div>
+
+      <hr style="border-color:var(--border);">
+
+      <button onclick="clearChat()" class="text-xs px-3 py-2.5 rounded-lg transition-all hover:brightness-125" style="background:rgba(245,166,35,0.08);color:var(--melon);border:1px solid rgba(245,166,35,0.15);">
+        <i class="fa-solid fa-trash-can mr-1"></i> Clear Session
+      </button>
+    </aside>
+
+    <!-- Chat -->
+    <main class="flex-1 flex flex-col overflow-hidden">
+      <div id="chatScroll" class="flex-1 overflow-y-auto px-4 py-6 flex flex-col gap-4">
+
+        <div class="msg-enter ai-msg max-w-3xl mx-auto w-full rounded-xl px-5 py-4">
+          <div class="flex items-center gap-2 mb-2">
+            <div class="w-5 h-5 rounded flex items-center justify-center" style="background:linear-gradient(135deg,var(--melon),var(--melon-dark));">
+              <i class="fa-solid fa-code text-black" style="font-size:8px;"></i>
+            </div>
+            <span class="text-xs font-semibold" style="color:var(--melon);">MELON</span>
+            <span class="text-xs" style="color:var(--muted);" id="welcomeTime"></span>
+          </div>
+          <p class="text-sm leading-relaxed mb-3" style="color:var(--fg);">
+            I'm <strong style="color:var(--melon);">MELON</strong> — a coding-focused AI with a built-in snippet library covering 11 languages and 60+ code patterns. I can write, explain, and modify code. No APIs, no cloud — everything runs in your browser.
+          </p>
+          <p class="text-sm leading-relaxed" style="color:var(--muted);">
+            Try asking me to write a function, explain a concept, or fix a pattern. Use the quick prompts on the left for ideas.
+          </p>
+        </div>
+
+      </div>
+
+      <div class="shrink-0 px-4 pb-4 pt-2">
+        <div class="max-w-3xl mx-auto relative">
+          <div class="glass rounded-xl flex items-end overflow-hidden accent-glow" style="border-color:rgba(61,232,160,0.12);">
+            <textarea
+              id="msgInput"
+              rows="1"
+              placeholder="Ask MELON for code..."
+              class="flex-1 bg-transparent text-sm px-4 py-3.5 resize-none"
+              style="color:var(--fg);border:none;max-height:140px;font-family:'Space Grotesk',sans-serif;"
+              aria-label="Message input"
+            ></textarea>
+            <button
+              id="sendBtn"
+              onclick="sendMessage()"
+              class="shrink-0 m-2 w-10 h-10 rounded-lg flex items-center justify-center transition-all hover:scale-105 active:scale-95"
+              style="background:linear-gradient(135deg,var(--melon),var(--melon-dark));color:#000;"
+              aria-label="Send message"
+            >
+              <i class="fa-solid fa-arrow-up text-sm font-bold"></i>
+            </button>
+          </div>
+          <p class="text-center mt-2 text-xs" style="color:var(--muted);">Enter to send · Shift+Enter for new line · Supports JS, Python, HTML, CSS, SQL, Bash, TS, React, C, C++, Rust, Go</p>
+        </div>
+      </div>
+    </main>
+  </div>
+</div>
+
+<script>
+// ============================================================
+// NEURAL NETWORK VISUALIZATION
+// ============================================================
+const canvas = document.getElementById('neuralCanvas');
+const ctx = canvas.getContext('2d');
+let W, H, neurons = [], synapses = [], particles = [];
+let mouseX = -1000, mouseY = -1000;
+let activityLevel = 0, targetActivity = 0.04;
+let cycleCount = 0;
+const LAYER_SIZES = [6, 10, 14, 16, 14, 10, 6];
+
+function getLayerStart(l) {
+  let s = 0;
+  for (let i = 0; i < l; i++) s += LAYER_SIZES[i];
+  return s;
+}
+
+function initNetwork() {
+  neurons = []; synapses = []; particles = [];
+  const layerCount = LAYER_SIZES.length;
+  const mx = W * 0.08, my = H * 0.1;
+  const uw = W - mx * 2, uh = H - my * 2;
+  for (let l = 0; l < layerCount; l++) {
+    const x = mx + (uw * l) / (layerCount - 1);
+    for (let n = 0; n < LAYER_SIZES[l]; n++) {
+      const y = my + (uh * (n + 0.5)) / LAYER_SIZES[l];
+      neurons.push({ x, y, layer: l, activation: Math.random()*0.12, targetActivation: Math.random()*0.08, radius: Math.max(2, 2.5+Math.random()*2), pulsePhase: Math.random()*Math.PI*2 });
+    }
+  }
+  for (let l = 0; l < layerCount - 1; l++) {
+    const sA = getLayerStart(l), sB = getLayerStart(l+1);
+    for (let a = 0; a < LAYER_SIZES[l]; a++) {
+      const cnt = 2 + Math.floor(Math.random()*3);
+      const targets = new Set();
+      while (targets.size < Math.min(cnt, LAYER_SIZES[l+1])) targets.add(Math.floor(Math.random()*LAYER_SIZES[l+1]));
+      for (const b of targets) synapses.push({ from: sA+a, to: sB+b, weight: 0.3+Math.random()*0.7 });
+    }
+  }
+  document.getElementById('neuronCount').textContent = neurons.length;
+  document.getElementById('synapseCount').textContent = synapses.length;
+}
+
+function resize() { W = canvas.width = window.innerWidth; H = canvas.height = window.innerHeight; initNetwork(); }
+window.addEventListener('resize', resize); resize();
+window.addEventListener('mousemove', e => { mouseX = e.clientX; mouseY = e.clientY; });
+window.addEventListener('mouseleave', () => { mouseX = -1000; mouseY = -1000; });
+
+function triggerThinking() {
+  for (let l = 0; l < LAYER_SIZES.length; l++) {
+    const delay = l * 7;
+    setTimeout(() => {
+      const ls = getLayerStart(l);
+      for (let n = 0; n < LAYER_SIZES[l]; n++) {
+        neurons[ls+n].targetActivation = 0.55 + Math.random()*0.45;
+        if (l < LAYER_SIZES.length-1) spawnSignals(ls+n, 2);
+      }
+    }, delay * 16);
+  }
+  setTimeout(() => { for (const n of neurons) n.targetActivation = Math.random()*0.1; }, LAYER_SIZES.length*7*16+500);
+  targetActivity = 0.9;
+  setTimeout(() => { targetActivity = 0.04; }, 2200);
+}
+
+function spawnSignals(fromN, count) {
+  const from = neurons[fromN];
+  for (const syn of synapses.filter(s => s.from === fromN)) {
+    for (let i = 0; i < count; i++) {
+      particles.push({ x:from.x, y:from.y, tx:neurons[syn.to].x, ty:neurons[syn.to].y, progress:0, speed:0.012+Math.random()*0.022, size:1.2+Math.random()*1.5 });
+    }
+  }
+}
+
+function animate() {
+  ctx.clearRect(0,0,W,H);
+  cycleCount++;
+  activityLevel += (targetActivity - activityLevel) * 0.03;
+  const ap = Math.round(activityLevel*100);
+  document.getElementById('activityVal').textContent = ap+'%';
+  document.getElementById('activityBar').style.width = Math.max(4,ap)+'%';
+
+  // Synapses
+  for (const syn of synapses) {
+    const a = neurons[syn.from], b = neurons[syn.to];
+    const avg = (a.activation + b.activation)*0.5;
+    const alpha = 0.025 + avg*0.35*syn.weight;
+    ctx.beginPath(); ctx.moveTo(a.x,a.y); ctx.lineTo(b.x,b.y);
+    ctx.strokeStyle = `rgba(232,160,76,${alpha})`;
+    ctx.lineWidth = 0.4 + avg*1.8;
+    ctx.stroke();
+  }
+  // Particles
+  for (let i = particles.length-1; i >= 0; i--) {
+    const p = particles[i]; p.progress += p.speed;
+    if (p.progress >= 1) { particles.splice(i,1); continue; }
+    const t = p.progress;
+    const px = p.x+(p.tx-p.x)*t, py = p.y+(p.ty-p.y)*t;
+    const alpha = Math.sin(t*Math.PI)*0.85;
+    ctx.beginPath(); ctx.arc(px,py,Math.max(0.5,p.size),0,Math.PI*2);
+    ctx.fillStyle = `rgba(61,232,160,${alpha})`; ctx.fill();
+    ctx.beginPath(); ctx.arc(px,py,Math.max(1,p.size*3.5),0,Math.PI*2);
+    ctx.fillStyle = `rgba(61,232,160,${alpha*0.12})`; ctx.fill();
+  }
+  // Neurons
+  for (const n of neurons) {
+    n.activation += (n.targetActivation-n.activation)*0.05;
+    n.pulsePhase += 0.02;
+    const dx=mouseX-n.x, dy=mouseY-n.y, dist=Math.sqrt(dx*dx+dy*dy);
+    const mBoost = Math.max(0,1-dist/160)*0.45;
+    const fA = Math.min(1,n.activation+mBoost);
+    const pulse = Math.sin(n.pulsePhase)*0.1+0.9;
+    const r = Math.max(1, n.radius*(0.8+fA*0.6)*pulse);
+    if (fA > 0.12) {
+      const grad = ctx.createRadialGradient(n.x,n.y,0,n.x,n.y,Math.max(1,r*7));
+      grad.addColorStop(0,`rgba(232,160,76,${fA*0.18})`);
+      grad.addColorStop(1,'rgba(232,160,76,0)');
+      ctx.beginPath(); ctx.arc(n.x,n.y,Math.max(1,r*7),0,Math.PI*2);
+      ctx.fillStyle=grad; ctx.fill();
+    }
+    ctx.beginPath(); ctx.arc(n.x,n.y,Math.max(1,r),0,Math.PI*2);
+    ctx.fillStyle=`rgba(232,160,76,${0.25+fA*0.75})`; ctx.fill();
+    if (fA > 0.3) {
+      ctx.beginPath(); ctx.arc(n.x,n.y,Math.max(0.5,r*0.35),0,Math.PI*2);
+      ctx.fillStyle=`rgba(255,224,160,${fA*0.8})`; ctx.fill();
+    }
+  }
+  // Ambient particles
+  if (Math.random() < 0.08+activityLevel*0.4) {
+    particles.push({ x:Math.random()*W, y:H+10, tx:Math.random()*W, ty:-10, progress:0, speed:0.001+Math.random()*0.003, size:0.4+Math.random()*0.8 });
+  }
+  requestAnimationFrame(animate);
+}
+animate();
+
+// ============================================================
+// MASSIVE CODE SNIPPET LIBRARY
+// ============================================================
+const SNIPPETS = [
+  // ===== JAVASCRIPT =====
+  { id:'js_fetch_retry', lang:'javascript', tags:['fetch','retry','http','request','api','wrapper','network'],
+    desc:'Fetch wrapper with retry logic and timeout',
+    code:`<span class="kw">async function</span> <span class="fn">fetchWithRetry</span>(url, options = {}) {
+  <span class="kw">const</span> { maxRetries = <span class="num">3</span>, timeout = <span class="num">5000</span>, retryDelay = <span class="num">1000</span> } = options;
+
+  <span class="kw">for</span> (<span class="kw">let</span> attempt = <span class="num">0</span>; attempt <span class="op">&lt;=</span> maxRetries; attempt++) {
+    <span class="kw">const</span> controller = <span class="kw">new</span> <span class="type">AbortController</span>();
+    <span class="kw">const</span> timer = <span class="fn">setTimeout</span>(() <span class="op">=></span> controller.<span class="fn">abort</span>(), timeout);
+
+    <span class="kw">try</span> {
+      <span class="kw">const</span> res = <span class="kw">await</span> <span class="fn">fetch</span>(url, { ...options, signal: controller.signal });
+      <span class="fn">clearTimeout</span>(timer);
+      <span class="kw">if</span> (!res.ok) <span class="kw">throw new</span> <span class="type">Error</span>(<span class="str">\`HTTP \${res.status}\`</span>);
+      <span class="kw">return await</span> res.<span class="fn">json</span>();
+    } <span class="kw">catch</span> (err) {
+      <span class="fn">clearTimeout</span>(timer);
+      <span class="kw">if</span> (attempt === maxRetries) <span class="kw">throw</span> err;
+      <span class="kw">await new</span> <span class="type">Promise</span>(r <span class="op">=></span> <span class="fn">setTimeout</span>(r, retryDelay * (attempt + <span class="num">1</span>)));
+    }
+  }
+}` },
+
+  { id:'js_debounce', lang:'javascript', tags:['debounce','delay','performance','throttle','input'],
+    desc:'Debounce function with leading/trailing edge options',
+    code:`<span class="kw">function</span> <span class="fn">debounce</span>(fn, delay, { leading = <span class="bool">false</span>, trailing = <span class="bool">true</span> } = {}) {
+  <span class="kw">let</span> timer = <span class="bool">null</span>, lastArgs = <span class="bool">null</span>;
+
+  <span class="kw">return function</span>(...args) {
+    lastArgs = args;
+    <span class="kw">if</span> (leading <span class="op">&&</span> !timer) fn.<span class="fn">apply</span>(<span class="kw">this</span>, args);
+
+    <span class="fn">clearTimeout</span>(timer);
+    timer = <span class="fn">setTimeout</span>(() <span class="op">=></span> {
+      timer = <span class="bool">null</span>;
+      <span class="kw">if</span> (trailing <span class="op">&&</span> lastArgs) fn.<span class="fn">apply</span>(<span class="kw">this</span>, lastArgs);
+    }, delay);
+  };
+}` },
+
+  { id:'js_deep_clone', lang:'javascript', tags:['clone','deep','copy','object','deepcopy'],
+    desc:'Deep clone any serializable value using structuredClone with fallback',
+    code:`<span class="kw">function</span> <span class="fn">deepClone</span>(value) {
+  <span class="cmt">// Modern browsers support structuredClone</span>
+  <span class="kw">if</span> (<span class="kw">typeof</span> structuredClone === <span class="str">'function'</span>) {
+    <span class="kw">return</span> <span class="fn">structuredClone</span>(value);
+  }
+  <span class="cmt">// Fallback for older environments</span>
+  <span class="kw">return</span> <span class="type">JSON</span>.<span class="fn">parse</span>(<span class="type">JSON</span>.<span class="fn">stringify</span>(value));
+}` },
+
+  { id:'js_event_emitter', lang:'javascript', tags:['event','emitter','pubsub','publish','subscribe','observer','pattern'],
+    desc:'Minimal event emitter class',
+    code:`<span class="kw">class</span> <span class="type">EventEmitter</span> {
+  #listeners = <span class="kw">new</span> <span class="type">Map</span>();
+
+  <span class="fn">on</span>(event, fn) {
+    <span class="kw">if</span> (!<span class="kw">this</span>.#listeners.<span class="fn">has</span>(event)) <span class="kw">this</span>.#listeners.<span class="fn">set</span>(event, <span class="kw">new</span> <span class="type">Set</span>());
+    <span class="kw">this</span>.#listeners.<span class="fn">get</span>(event).<span class="fn">add</span>(fn);
+    <span class="kw">return</span> () <span class="op">=></span> <span class="kw">this</span>.<span class="fn">off</span>(event, fn);
+  }
+
+  <span class="fn">off</span>(event, fn) {
+    <span class="kw">this</span>.#listeners.<span class="fn">get</span>(event)?.<span class="fn">delete</span>(fn);
+  }
+
+  <span class="fn">emit</span>(event, ...args) {
+    <span class="kw">this</span>.#listeners.<span class="fn">get</span>(event)?.<span class="fn">forEach</span>(fn <span class="op">=></span> <span class="fn">fn</span>(...args));
+  }
+
+  <span class="fn">once</span>(event, fn) {
+    <span class="kw">const</span> unsub = <span class="kw">this</span>.<span class="fn">on</span>(event, (...args) <span class="op">=></span> { unsub(); <span class="fn">fn</span>(...args); });
+    <span class="kw">return</span> unsub;
+  }
+}` },
+
+  { id:'js_promise_all', lang:'javascript', tags:['promise','parallel','concurrent','async','await','all'],
+    desc:'Promise.all with concurrency limit',
+    code:`<span class="kw">async function</span> <span class="fn">concurrent</span>(tasks, limit = <span class="num">5</span>) {
+  <span class="kw">const</span> results = [];
+  <span class="kw">const</span> executing = <span class="kw">new</span> <span class="type">Set</span>();
+
+  <span class="kw">for</span> (<span class="kw">const</span> [i, task] <span class="kw">of</span> tasks.<span class="fn">entries</span>()) {
+    <span class="kw">const</span> p = <span class="fn">task</span>().<span class="fn">then</span>(r <span class="op">=></span> { results[i] = r; executing.<span class="fn">delete</span>(p); });
+    executing.<span class="fn">add</span>(p);
+    <span class="kw">if</span> (executing.size >= limit) <span class="kw">await</span> <span class="type">Promise</span>.<span class="fn">race</span>(executing);
+  }
+  <span class="kw">await</span> <span class="type">Promise</span>.<span class="fn">all</span>(executing);
+  <span class="kw">return</span> results;
+}` },
+
+  { id:'js_queue', lang:'javascript', tags:['queue','async','job','task','worker','rate','limit'],
+    desc:'Async queue with rate limiting',
+    code:`<span class="kw">class</span> <span class="type">AsyncQueue</span> {
+  #queue = [];
+  #running = <span class="num">0</span>;
+
+  <span class="fn">constructor</span>(concurrency = <span class="num">3</span>) {
+    <span class="kw">this</span>.concurrency = concurrency;
+  }
+
+  <span class="fn">enqueue</span>(fn) {
+    <span class="kw">return new</span> <span class="type">Promise</span>((resolve, reject) <span class="op">=></span> {
+      <span class="kw">this</span>.#queue.<span class="fn">push</span>({ fn, resolve, reject });
+      <span class="kw">this</span>.#<span class="fn">run</span>();
+    });
+  }
+
+  <span class="kw">async</span> #<span class="fn">run</span>() {
+    <span class="kw">while</span> (<span class="kw">this</span>.#running <span class="op">&lt;</span> <span class="kw">this</span>.concurrency <span class="op">&&</span> <span class="kw">this</span>.#queue.length) {
+      <span class="kw">this</span>.#running++;
+      <span class="kw">const</span> { fn, resolve, reject } = <span class="kw">this</span>.#queue.<span class="fn">shift</span>();
+      <span class="kw">try</span> { <span class="fn">resolve</span>(<span class="kw">await</span> <span class="fn">fn</span>()); }
+      <span class="kw">catch</span> (e) { <span class="fn">reject</span>(e); }
+      <span class="kw">finally</span> { <span class="kw">this</span>.#running--; <span class="kw">this</span>.#<span class="fn">run</span>(); }
+    }
+  }
+}` },
+
+  { id:'js_memoize', lang:'javascript', tags:['memoize','cache','performance','optimize'],
+    desc:'Memoize function with TTL and cache size limit',
+    code:`<span class="kw">function</span> <span class="fn">memoize</span>(fn, { ttl = <span class="num">60000</span>, maxSize = <span class="num">100</span> } = {}) {
+  <span class="kw">const</span> cache = <span class="kw">new</span> <span class="type">Map</span>();
+
+  <span class="kw">return function</span>(...args) {
+    <span class="kw">const</span> key = <span class="type">JSON</span>.<span class="fn">stringify</span>(args);
+    <span class="kw">const</span> hit = cache.<span class="fn">get</span>(key);
+
+    <span class="kw">if</span> (hit <span class="op">&&</span> <span class="type">Date</span>.<span class="fn">now</span>() - hit.time <span class="op">&lt;</span> ttl) <span class="kw">return</span> hit.value;
+
+    <span class="kw">const</span> value = fn.<span class="fn">apply</span>(<span class="kw">this</span>, args);
+    <span class="kw">if</span> (cache.size >= maxSize) {
+      <span class="kw">const</span> oldest = cache.<span class="fn">keys</span>().<span class="fn">next</span>().value;
+      cache.<span class="fn">delete</span>(oldest);
+    }
+    cache.<span class="fn">set</span>(key, { value, time: <span class="type">Date</span>.<span class="fn">now</span>() });
+    <span class="kw">return</span> value;
+  };
+}` },
+
+  { id:'js_flat', lang:'javascript', tags:['flat','flatten','array','nested','deep','recursive'],
+    desc:'Deep flatten an array without using Array.flat',
+    code:`<span class="kw">function</span> <span class="fn">deepFlat</span>(arr) {
+  <span class="kw">const</span> result = [];
+  <span class="kw">const</span> stack = [...arr];
+  <span class="kw">while</span> (stack.length) {
+    <span class="kw">const</span> item = stack.<span class="fn">pop</span>();
+    <span class="type">Array</span>.<span class="fn">isArray</span>(item) ? stack.<span class="fn">push</span>(...item) : result.<span class="fn">push</span>(item);
+  }
+  <span class="kw">return</span> result.<span class="fn">reverse</span>();
+}` },
+
+  { id:'js_sleep', lang:'javascript', tags:['sleep','delay','wait','pause','async','timeout'],
+    desc:'Sleep/delay utility',
+    code:`<span class="kw">const</span> <span class="fn">sleep</span> = (ms) <span class="op">=></span> <span class="kw">new</span> <span class="type">Promise</span>(r <span class="op">=></span> <span class="fn">setTimeout</span>(r, ms));
+
+<span class="cmt">// Usage:</span>
+<span class="kw">async function</span> <span class="fn">poll</span>(url, interval = <span class="num">2000</span>) {
+  <span class="kw">while</span> (<span class="bool">true</span>) {
+    <span class="kw">const</span> data = <span class="kw">await</span> <span class="fn">fetch</span>(url).<span class="fn">then</span>(r <span class="op">=></span> r.<span class="fn">json</span>());
+    <span class="kw">if</span> (data.done) <span class="kw">return</span> data.result;
+    <span class="kw">await</span> <span class="fn">sleep</span>(interval);
+  }
+}` },
+
+  { id:'js_curry', lang:'javascript', tags:['curry','currying','functional','partial','higher order'],
+    desc:'General-purpose curry function',
+    code:`<span class="kw">function</span> <span class="fn">curry</span>(fn) {
+  <span class="kw">return function</span> <span class="fn">curried</span>(...args) {
+    <span class="kw">if</span> (args.length >= fn.length) <span class="kw">return</span> fn.<span class="fn">apply</span>(<span class="kw">null</span>, args);
+    <span class="kw">return function</span>(...more) <span class="op">=></span> <span class="fn">curried</span>(...args, ...more);
+  };
+}
+
+<span class="cmt">// const add = curry((a, b, c) => a + b + c);</span>
+<span class="cmt">// add(1)(2)(3); // 6</span>
+<span class="cmt">// add(1, 2)(3); // 6</span>` },
+
+  // ===== PYTHON =====
+  { id:'py_debounce', lang:'python', tags:['python','debounce','decorator','delay','throttle'],
+    desc:'Python debounce decorator',
+    code:`<span class="kw">import</span> time, threading
+
+<span class="kw">def</span> <span class="fn">debounce</span>(delay=<span class="num">0.3</span>):
+    <span class="kw">def</span> <span class="fn">decorator</span>(func):
+        <span class="kw">def</span> <span class="fn">wrapper</span>(*args, **kwargs):
+            <span class="kw">def</span> <span class="fn">run</span>():
+                time.<span class="fn">sleep</span>(delay)
+                <span class="fn">func</span>(*args, **kwargs)
+            t = <span class="fn">threading.Thread</span>(target=run, daemon=<span class="bool">True</span>)
+            t.<span class="fn">start</span>()
+        <span class="kw">return</span> wrapper
+    <span class="kw">return</span> decorator` },
+
+  { id:'py_lru', lang:'python', tags:['python','cache','lru','memoize','performance'],
+    desc:'Simple LRU cache implementation',
+    code:`<span class="kw">from</span> collections <span class="kw">import</span> OrderedDict
+
+<span class="kw">class</span> <span class="type">LRUCache</span>:
+    <span class="kw">def</span> <span class="fn">__init__</span>(self, capacity=<span class="num">128</span>):
+        <span class="kw">self</span>.capacity = capacity
+        <span class="kw">self</span>.cache = <span class="fn">OrderedDict</span>()
+
+    <span class="kw">def</span> <span class="fn">get</span>(self, key):
+        <span class="kw">if</span> key <span class="kw">not in</span> <span class="kw">self</span>.cache:
+            <span class="kw">return</span> <span class="bool">None</span>
+        <span class="kw">self</span>.cache.<span class="fn">move_to_end</span>(key)
+        <span class="kw">return</span> <span class="kw">self</span>.cache[key]
+
+    <span class="kw">def</span> <span class="fn">put</span>(self, key, value):
+        <span class="kw">if</span> key <span class="kw">in</span> <span class="kw">self</span>.cache:
+            <span class="kw">self</span>.cache.<span class="fn">move_to_end</span>(key)
+        <span class="kw">self</span>.cache[key] = value
+        <span class="kw">if</span> <span class="fn">len</span>(<span class="kw">self</span>.cache) > <span class="kw">self</span>.capacity:
+            <span class="kw">self</span>.cache.<span class="fn">popitem</span>(last=<span class="bool">False</span>)` },
+
+  { id:'py_singleton', lang:'python', tags:['python','singleton','pattern','design','instance'],
+    desc:'Thread-safe singleton pattern',
+    code:`<span class="kw">import</span> threading
+
+<span class="kw">class</span> <span class="type">Singleton</span>:
+    _instance = <span class="bool">None</span>
+    _lock = <span class="fn">threading.Lock</span>()
+
+    <span class="kw">def</span> <span class="fn">__new__</span>(cls, *args, **kwargs):
+        <span class="kw">with</span> cls._lock:
+            <span class="kw">if</span> cls._instance <span class="kw">is</span> <span class="bool">None</span>:
+                cls._instance = <span class="fn">super</span>().<span class="fn">__new__</span>(cls)
+        <span class="kw">return</span> cls._instance` },
+
+  { id:'py_retry', lang:'python', tags:['python','retry','decorator','exception','resilient'],
+    desc:'Retry decorator with exponential backoff',
+    code:`<span class="kw">import</span> time, functools
+
+<span class="kw">def</span> <span class="fn">retry</span>(max_retries=<span class="num">3</span>, backoff=<span class="num">2</span>, exceptions=(<span class="type">Exception</span>,)):
+    <span class="kw">def</span> <span class="fn">decorator</span>(func):
+        <span class="kw">@functools.wraps</span>(func)
+        <span class="kw">def</span> <span class="fn">wrapper</span>(*args, **kwargs):
+            <span class="kw">for</span> attempt <span class="kw">in</span> <span class="fn">range</span>(max_retries + <span class="num">1</span>):
+                <span class="kw">try</span>:
+                    <span class="kw">return</span> <span class="fn">func</span>(*args, **kwargs)
+                <span class="kw">except</span> exceptions <span class="kw">as</span> e:
+                    <span class="kw">if</span> attempt == max_retries:
+                        <span class="kw">raise</span>
+                    time.<span class="fn">sleep</span>(backoff ** attempt)
+        <span class="kw">return</span> wrapper
+    <span class="kw">return</span> decorator` },
+
+  { id:'py_dotenv', lang:'python', tags:['python','env','config','environment','settings','dotenv'],
+    desc:'Minimal .env file parser',
+    code:`<span class="kw">def</span> <span class="fn">load_env</span>(path=<span class="str">".env"</span>):
+    <span class="str">"""Parse .env into os.environ without dependencies."""</span>
+    <span class="kw">import</span> os
+    <span class="kw">with</span> <span class="fn">open</span>(path) <span class="kw">as</span> f:
+        <span class="kw">for</span> line <span class="kw">in</span> f:
+            line = line.<span class="fn">strip</span>()
+            <span class="kw">if</span> <span class="kw">not</span> line <span class="kw">or</span> line.<span class="fn">startswith</span>(<span class="str">'#'</span>):
+                <span class="kw">continue</span>
+            key, _, value = line.<span class="fn">partition</span>(<span class="str">'='</span>)
+            key = key.<span class="fn">strip</span>()
+            value = value.<span class="fn">strip</span>().<span class="fn">strip</span>(<span class="str">'"\'</span>')
+            os.environ[key] = value` },
+
+  // ===== HTML / CSS =====
+  { id:'css_dark_mode', lang:'css', tags:['css','dark','mode','toggle','theme','light','switch'],
+    desc:'CSS dark mode toggle with smooth transition',
+    code:`<span class="tag">:root</span> {
+  <span class="attr">--bg</span>: <span class="str">#ffffff</span>;
+  <span class="attr">--fg</span>: <span class="str">#1a1a2e</span>;
+  <span class="attr">--card</span>: <span class="str">#f0f0f5</span>;
+  <span class="attr">--transition</span>: <span class="num">0.3s</span> ease;
+}
+
+<span class="tag">[data-theme="dark"]</span> {
+  <span class="attr">--bg</span>: <span class="str">#0a0a14</span>;
+  <span class="attr">--fg</span>: <span class="str">#e8e8f0</span>;
+  <span class="attr">--card</span>: <span class="str">#16162a</span>;
+}
+
+<span class="tag">body</span> {
+  <span class="attr">background</span>: <span class="fn">var</span>(<span class="attr">--bg</span>);
+  <span class="attr">color</span>: <span class="fn">var</span>(<span class="attr">--fg</span>);
+  <span class="attr">transition</span>: background <span class="fn">var</span>(<span class="attr">--transition</span>),
+              color <span class="fn">var</span>(<span class="attr">--transition</span>);
+}
+
+<span class="cmt">/* JS toggle: */</span>
+<span class="cmt">/* document.documentElement.setAttribute(</span>
+<span class="cmt">     'data-theme',</span>
+<span class="cmt">     isDark ? 'dark' : 'light'</span>
+<span class="cmt">   ); */</span>` },
+
+  { id:'css_center', lang:'css', tags:['css','center','flex','grid','align','vertical','horizontal'],
+    desc:'Every way to center an element',
+    code:`<span class="cmt">/* 1. Flexbox — most common */</span>
+<span class="tag">.parent</span> {
+  <span class="attr">display</span>: flex;
+  <span class="attr">justify-content</span>: center;
+  <span class="attr">align-items</span>: center;
+}
+
+<span class="cmt">/* 2. Grid — cleanest */</span>
+<span class="tag">.parent</span> {
+  <span class="attr">display</span>: grid;
+  <span class="attr">place-items</span>: center;
+}
+
+<span class="cmt">/* 3. Absolute + transform */</span>
+<span class="tag">.child</span> {
+  <span class="attr">position</span>: absolute;
+  <span class="attr">top</span>: <span class="num">50%</span>;
+  <span class="attr">left</span>: <span class="num">50%</span>;
+  <span class="attr">transform</span>: <span class="fn">translate</span>(<span class="num">-50%</span>, <span class="num">-50%</span>);
+}
+
+<span class="cmt">/* 4. Margin auto (block child) */</span>
+<span class="tag">.child</span> {
+  <span class="attr">width</span>: <span class="num">200px</span>;
+  <span class="attr">margin</span>: <span class="num">0</span> auto;
+}` },
+
+  { id:'css_glassmorphism', lang:'css', tags:['css','glass','blur','frosted','modern','ui','effect'],
+    desc:'Glassmorphism card component',
+    code:`<span class="tag">.glass-card</span> {
+  <span class="attr">background</span>: <span class="fn">rgba</span>(<span class="num">255, 255, 255, 0.05</span>);
+  <span class="attr">backdrop-filter</span>: <span class="fn">blur</span>(<span class="num">20px</span>);
+  <span class="attr">-webkit-backdrop-filter</span>: <span class="fn">blur</span>(<span class="num">20px</span>);
+  <span class="attr">border</span>: <span class="num">1px</span> solid <span class="fn">rgba</span>(<span class="num">255, 255, 255, 0.08</span>);
+  <span class="attr">border-radius</span>: <span class="num">16px</span>;
+  <span class="attr">box-shadow</span>: <span class="num">0 8px 32px</span> <span class="fn">rgba</span>(<span class="num">0, 0, 0, 0.3</span>);
+  <span class="attr">padding</span>: <span class="num">24px</span>;
+  <span class="attr">color</span>: <span class="str">#e0e0e8</span>;
+}` },
+
+  { id:'html_semantic', lang:'html', tags:['html','semantic','accessibility','a11y','structure','layout'],
+    desc:'Semantic HTML5 page structure',
+    code:`<span class="tag">&lt;header&gt;</span>
+  <span class="tag">&lt;nav</span> <span class="attr">aria-label</span>=<span class="str">"Main"</span><span class="tag">&gt;</span>
+    <span class="tag">&lt;ul&gt;</span><span class="tag">&lt;li&gt;</span><span class="tag">&lt;a</span> <span class="attr">href</span>=<span class="str">"/"</span><span class="tag">&gt;</span>Home<span class="tag">&lt;/a&gt;</span><span class="tag">&lt;/li&gt;</span><span class="tag">&lt;/ul&gt;</span>
+  <span class="tag">&lt;/nav&gt;</span>
+<span class="tag">&lt;/header&gt;</span>
+
+<span class="tag">&lt;main&gt;</span>
+  <span class="tag">&lt;article&gt;</span>
+    <span class="tag">&lt;h1&gt;</span>Title<span class="tag">&lt;/h1&gt;</span>
+    <span class="tag">&lt;section</span> <span class="attr">aria-labelledby</span>=<span class="str">"s1"</span><span class="tag">&gt;</span>
+      <span class="tag">&lt;h2</span> <span class="attr">id</span>=<span class="str">"s1"</span><span class="tag">&gt;</span>Section<span class="tag">&lt;/h2&gt;</span>
+      <span class="tag">&lt;p&gt;</span>Content...<span class="tag">&lt;/p&gt;</span>
+    <span class="tag">&lt;/section&gt;</span>
+  <span class="tag">&lt;/article&gt;</span>
+  <span class="tag">&lt;aside</span> <span class="attr">aria-label</span>=<span class="str">"Sidebar"</span><span class="tag">&gt;</span>...<span class="tag">&lt;/aside&gt;</span>
+<span class="tag">&lt;/main&gt;</span>
+
+<span class="tag">&lt;footer&gt;</span>...<span class="tag">&lt;/footer&gt;</span>` },
+
+  // ===== SQL =====
+  { id:'sql_duplicates', lang:'sql', tags:['sql','duplicate','find','group','having','count'],
+    desc:'Find duplicate rows by email',
+    code:`<span class="kw">SELECT</span> email, <span class="fn">COUNT</span>(*) <span class="kw">AS</span> count
+<span class="kw">FROM</span> users
+<span class="kw">GROUP BY</span> email
+<span class="kw">HAVING</span> <span class="fn">COUNT</span>(*) > <span class="num">1</span>
+<span class="kw">ORDER BY</span> count <span class="kw">DESC</span>;` },
+
+  { id:'sql_rank', lang:'sql', tags:['sql','rank','window','top','nth','row_number','dense'],
+    desc:'Get top N per group using window functions',
+    code:`<span class="kw">SELECT</span> *
+<span class="kw">FROM</span> (
+  <span class="kw">SELECT</span> *,
+    <span class="fn">ROW_NUMBER</span>() <span class="kw">OVER</span> (
+      <span class="kw">PARTITION BY</span> department
+      <span class="kw">ORDER BY</span> salary <span class="kw">DESC</span>
+    ) <span class="kw">AS</span> rn
+  <span class="kw">FROM</span> employees
+) ranked
+<span class="kw">WHERE</span> rn <span class="op">&lt;=</span> <span class="num">3</span>;` },
+
+  { id:'sql_upsert', lang:'sql', tags:['sql','upsert','insert','update','conflict','merge','on duplicate'],
+    desc:'Upsert (insert or update) syntax for PostgreSQL',
+    code:`<span class="kw">INSERT INTO</span> users (id, name, email)
+<span class="kw">VALUES</span> (<span class="num">1</span>, <span class="str">'Alice'</span>, <span class="str">'alice@example.com'</span>)
+<span class="kw">ON CONFLICT</span> (id) <span class="kw">DO UPDATE SET</span>
+  name = <span class="fn">EXCLUDED</span>.name,
+  email = <span class="fn">EXCLUDED</span>.email,
+  updated_at = <span class="fn">NOW</span>();` },
+
+  { id:'sql_date_range', lang:'sql', tags:['sql','date','range','between','filter','interval','week','month'],
+    desc:'Query records from last 7 days',
+    code:`<span class="cmt">-- PostgreSQL</span>
+<span class="kw">SELECT</span> *
+<span class="kw">FROM</span> orders
+<span class="kw">WHERE</span> created_at >= <span class="fn">NOW</span>() - <span class="kw">INTERVAL</span> <span class="str">'7 days'</span>
+<span class="kw">ORDER BY</span> created_at <span class="kw">DESC</span>;
+
+<span class="cmt">-- MySQL</span>
+<span class="kw">SELECT</span> *
+<span class="kw">FROM</span> orders
+<span class="kw">WHERE</span> created_at >= <span class="fn">DATE_SUB</span>(<span class="fn">NOW</span>(), <span class="kw">INTERVAL</span> <span class="num">7</span> <span class="kw">DAY</span>)
+<span class="kw">ORDER BY</span> created_at <span class="kw">DESC</span>;` },
+
+  // ===== BASH =====
+  { id:'bash_watch', lang:'bash', tags:['bash','watch','monitor','log','tail','follow','live'],
+    desc:'Watch a log file for errors in real time',
+    code:`<span class="cmt"># Monitor logs for errors with context</span>
+<span class="fn">tail</span> -f /var/log/app.log | <span class="fn">grep</span> --color=auto -i <span class="str">"error\\|exception\\|fatal"</span>
+
+<span class="cmt"># Count errors per minute</span>
+<span class="fn">tail</span> -f /var/log/app.log | <span class="fn">awk</span> <span class="str">'/ERROR/ {print strftime("[%H:%M:%S]"), $0}'</span>` },
+
+  { id:'bash_disk', lang:'bash', tags:['bash','disk','space','usage','du','sort','largest','files'],
+    desc:'Find top 10 largest files/directories',
+    code:`<span class="cmt"># Top 10 largest directories under current path</span>
+<span class="fn">du</span> -sh */ | <span class="fn">sort</span> -rh | <span class="fn">head</span> -<span class="num">10</span>
+
+<span class="cmt"># Top 10 largest files anywhere</span>
+<span class="fn">find</span> / -type f -<span class="fn">exec</span> <span class="fn">du</span> -h {} + 2>/dev/null | <span class="fn">sort</span> -rh | <span class="fn">head</span> -<span class="num">10</span>` },
+
+  { id:'bash_port', lang:'bash', tags:['bash','port','kill','process','lsof','netstat','pid'],
+    desc:'Find and kill process on a port',
+    code:`<span class="cmt"># Find process using port 3000</span>
+<span class="fn">lsof</span> -i :<span class="num">3000</span>
+
+<span class="cmt"># Kill it</span>
+<span class="fn">kill</span> -9 $(<span class="fn">lsof</span> -t -i :<span class="num">3000</span>)
+
+<span class="cmt"># One-liner: find + kill</span>
+<span class="fn">fuser</span> -k <span class="num">3000</span>/tcp` },
+
+  // ===== TYPESCRIPT =====
+  { id:'ts_generic', lang:'typescript', tags:['typescript','generic','type','utility','helper','pick','omit','partial'],
+    desc:'Useful TypeScript utility types from scratch',
+    code:`<span class="cmt">// Deep Partial — makes all nested props optional</span>
+<span class="kw">type</span> <span class="type">DeepPartial</span>&lt;T&gt; = {
+  [P <span class="kw">in keyof</span> T]?: T[P] <span class="kw">extends object</span>
+    ? <span class="type">DeepPartial</span>&lt;T[P]&gt;
+    : T[P];
+};
+
+<span class="cmt">// Required — inverse of Partial</span>
+<span class="kw">type</span> <span class="type">Required</span>&lt;T&gt; = { [P <span class="kw">in keyof</span> T]-?: T[P] };
+
+<span class="cmt">// Usage</span>
+<span class="kw">interface</span> <span class="type">Config</span> {
+  db: { host: <span class="type">string</span>; port: <span class="type">number</span> };
+  cache: { ttl: <span class="type">number</span> };
+}
+
+<span class="kw">const</span> cfg: <span class="type">DeepPartial</span>&lt;<span class="type">Config</span>&gt; = { db: { host: <span class="str">"localhost"</span> } };` },
+
+  { id:'ts_result', lang:'typescript', tags:['typescript','result','error','either','monad','functional','type safe'],
+    desc:'Result type for error handling without exceptions',
+    code:`<span class="kw">type</span> <span class="type">Result</span>&lt;T, E = <span class="type">Error</span>&gt; =
+  | { ok: <span class="bool">true</span>; value: T }
+  | { ok: <span class="bool">false</span>; error: E };
+
+<span class="kw">function</span> <span class="fn">ok</span>&lt;T&gt;(value: T): <span class="type">Result</span>&lt;T&gt; {
+  <span class="kw">return</span> { ok: <span class="bool">true</span>, value };
+}
+
+<span class="kw">function</span> <span class="fn">err</span>&lt;E&gt;(error: E): <span class="type">Result</span>&lt;<span class="kw">never</span>, E&gt; {
+  <span class="kw">return</span> { ok: <span class="bool">false</span>, error };
+}
+
+<span class="cmt">// Usage</span>
+<span class="kw">function</span> <span class="fn">parseJSON</span>(str: <span class="type">string</span>): <span class="type">Result</span>&lt;<span class="kw">any</span>&gt; {
+  <span class="kw">try</span> { <span class="kw">return</span> <span class="fn">ok</span>(<span class="type">JSON</span>.<span class="fn">parse</span>(str)); }
+  <span class="kw">catch</span> (e) { <span class="kw">return</span> <span class="fn">err</span>(e <span class="kw">as</span> <span class="type">Error</span>); }
+}` },
+
+  // ===== REACT =====
+  { id:'react_uselocal', lang:'javascript', tags:['react','hook','local','storage','persist','state'],
+    desc:'useLocalStorage hook for React',
+    code:`<span class="kw">import</span> { useState, useEffect } <span class="kw">from</span> <span class="str">'react'</span>;
+
+<span class="kw">function</span> <span class="fn">useLocalStorage</span>(key, initialValue) {
+  <span class="kw">const</span> [value, setValue] = <span class="fn">useState</span>(() <span class="op">=></span> {
+    <span class="kw">try</span> {
+      <span class="kw">const</span> stored = localStorage.<span class="fn">getItem</span>(key);
+      <span class="kw">return</span> stored ? <span class="type">JSON</span>.<span class="fn">parse</span>(stored) : initialValue;
+    } <span class="kw">catch</span> { <span class="kw">return</span> initialValue; }
+  });
+
+  <span class="fn">useEffect</span>(() <span class="op">=></span> {
+    localStorage.<span class="fn">setItem</span>(key, <span class="type">JSON</span>.<span class="fn">stringify</span>(value));
+  }, [key, value]);
+
+  <span class="kw">return</span> [value, setValue];
+}` },
+
+  { id:'react_usefetch', lang:'javascript', tags:['react','hook','fetch','data','loading','error','api'],
+    desc:'useFetch hook with loading/error states',
+    code:`<span class="kw">import</span> { useState, useEffect, useCallback } <span class="kw">from</span> <span class="str">'react'</span>;
+
+<span class="kw">function</span> <span class="fn">useFetch</span>(url) {
+  <span class="kw">const</span> [data, setData] = <span class="fn">useState</span>(<span class="bool">null</span>);
+  <span class="kw">const</span> [error, setError] = <span class="fn">useState</span>(<span class="bool">null</span>);
+  <span class="kw">const</span> [loading, setLoading] = <span class="fn">useState</span>(<span class="bool">true</span>);
+
+  <span class="kw">const</span> <span class="fn">fetchData</span> = <span class="fn">useCallback</span>(<span class="kw">async</span> () <span class="op">=></span> {
+    <span class="kw">try</span> {
+      <span class="fn">setLoading</span>(<span class="bool">true</span>);
+      <span class="kw">const</span> res = <span class="kw">await</span> <span class="fn">fetch</span>(url);
+      <span class="kw">if</span> (!res.ok) <span class="kw">throw new</span> <span class="type">Error</span>(res.statusText);
+      <span class="fn">setData</span>(<span class="kw">await</span> res.<span class="fn">json</span>());
+    } <span class="kw">catch</span> (e) { <span class="fn">setError</span>(e); }
+    <span class="kw">finally</span> { <span class="fn">setLoading</span>(<span class="bool">false</span>); }
+  }, [url]);
+
+  <span class="fn">useEffect</span>(() <span class="op">=></span> { <span class="fn">fetchData</span>(); }, [fetchData]);
+
+  <span class="kw">return</span> { data, error, loading, refetch: fetchData };
+}` },
+
+  // ===== C =====
+  { id:'c_binary_search', lang:'c', tags:['c','binary','search','algorithm','sorted','array','find'],
+    desc:'Binary search implementation in C',
+    code:`<span class="kw">int</span> <span class="fn">binary_search</span>(<span class="kw">int</span> arr[], <span class="kw">int</span> n, <span class="kw">int</span> target) {
+    <span class="kw">int</span> left = <span class="num">0</span>, right = n - <span class="num">1</span>;
+
+    <span class="kw">while</span> (left <span class="op">&lt;=</span> right) {
+        <span class="kw">int</span> mid = left + (right - left) / <span class="num">2</span>;
+
+        <span class="kw">if</span> (arr[mid] == target)
+            <span class="kw">return</span> mid;
+        <span class="kw">else if</span> (arr[mid] <span class="op">&lt;</span> target)
+            left = mid + <span class="num">1</span>;
+        <span class="kw">else</span>
+            right = mid - <span class="num">1</span>;
+    }
+    <span class="kw">return</span> -<span class="num">1</span>;  <span class="cmt">// Not found</span>
+}` },
+
+  { id:'c_linked_list', lang:'c', tags:['c','linked','list','data','structure','node','insert','delete'],
+    desc:'Singly linked list in C',
+    code:`<span class="kw">typedef struct</span> <span class="type">Node</span> {
+    <span class="kw">int</span> data;
+    <span class="kw">struct</span> <span class="type">Node</span> *next;
+} <span class="type">Node</span>;
+
+<span class="type">Node</span>* <span class="fn">insert</span>(<span class="type">Node</span> *head, <span class="kw">int</span> val) {
+    <span class="type">Node</span> *n = <span class="fn">malloc</span>(<span class="kw">sizeof</span>(<span class="type">Node</span>));
+    n->data = val;
+    n->next = head;
+    <span class="kw">return</span> n;
+}
+
+<span class="type">Node</span>* <span class="fn">reverse</span>(<span class="type">Node</span> *head) {
+    <span class="type">Node</span> *prev = <span class="bool">NULL</span>, *curr = head, *next;
+    <span class="kw">while</span> (curr) {
+        next = curr->next;
+        curr->next = prev;
+        prev = curr;
+        curr = next;
+    }
+    <span class="kw">return</span> prev;
+}` },
+
+  // ===== C++ =====
+  { id:'cpp_smart_ptr', lang:'cpp', tags:['cpp','c++','smart','pointer','unique','shared','memory','modern'],
+    desc:'Modern C++ smart pointer patterns',
+    code:`<span class="kw">#include</span> <span class="str">&lt;memory&gt;</span>
+<span class="kw">#include</span> <span class="str">&lt;vector&gt;</span>
+
+<span class="cmt">// Unique ownership — cannot be copied</span>
+<span class="kw">auto</span> obj = <span class="fn">std::make_unique</span>&lt;<span class="type">MyClass</span>&gt;(<span class="num">42</span>);
+
+<span class="cmt">// Shared ownership — reference counted</span>
+<span class="kw">auto</span> shared = <span class="fn">std::make_shared</span>&lt;<span class="type">MyClass</span>&gt;(<span class="num">42</span>);
+
+<span class="cmt">// Vector of unique pointers (polymorphism)</span>
+<span class="type">std::vector</span>&lt;<span class="type">std::unique_ptr</span>&lt;<span class="type">Base</span>&gt;&gt; items;
+items.<span class="fn">push_back</span>(<span class="fn">std::make_unique</span>&lt;<span class="type">Derived</span>&gt;());
+items.<span class="fn">push_back</span>(<span class="fn">std::make_unique</span>&lt;<span class="type">Other</span>&gt;());
+
+<span class="kw">for</span> (<span class="kw">const auto</span>&amp; item : items)
+    item-><span class="fn">doSomething</span>();` },
+
+  // ===== RUST =====
+  { id:'rust_option', lang:'rust', tags:['rust','option','result','error','handling','enum','pattern'],
+    desc:'Rust Option/Result error handling patterns',
+    code:`<span class="kw">fn</span> <span class="fn">parse_number</span>(s: &amp;<span class="type">str</span>) -&gt; <span class="type">Result</span>&lt;<span class="type">i32</span>, &amp;<span class="type">str</span>&gt; {
+    s.<span class="fn">parse</span>::&lt;<span class="type">i32</span>&gt;().<span class="fn">map_err</span>(|_| <span class="str">"not a number"</span>)
+}
+
+<span class="kw">fn</span> <span class="fn">main</span>() {
+    <span class="kw">match</span> <span class="fn">parse_number</span>(<span class="str">"42"</span>) {
+        <span class="type">Ok</span>(n)  <span class="op">=&gt;</span> <span class="fn">println!</span>(<span class="str">"Got: {}"</span>, n),
+        <span class="type">Err</span>(e) <span class="op">=&gt;</span> <span class="fn">println!</span>(<span class="str">"Error: {}"</span>, e),
+    }
+
+    <span class="cmt">// Unwrap with default</span>
+    <span class="kw">let</span> val = <span class="fn">parse_number</span>(<span class="str">"abc"</span>).<span class="fn">unwrap_or</span>(<span class="num">0</span>);
+
+    <span class="cmt">// Chain operations</span>
+    <span class="kw">let</span> doubled = <span class="fn">parse_number</span>(<span class="str">"21"</span>)
+        .<span class="fn">map</span>(|n| n * <span class="num">2</span>)
+        .<span class="fn">unwrap_or</span>(<span class="num">0</span>);
+}` },
+
+  // ===== GO =====
+  { id:'go_goroutine', lang:'go', tags:['go','goroutine','channel','concurrent','worker','pool','parallel'],
+    desc:'Go worker pool with channels',
+    code:`<span class="kw">func</span> <span class="fn">worker</span>(id <span class="type">int</span>, jobs <span class="op">&lt;-</span><span class="kw">chan</span> <span class="type">int</span>, results <span class="kw">chan</span><span class="op">&lt;-</span> <span class="type">int</span>) {
+    <span class="kw">for</span> j := <span class="kw">range</span> jobs {
+        <span class="fn">fmt.Printf</span>(<span class="str">"worker %d started job %d\\n"</span>, id, j)
+        time.<span class="fn">Sleep</span>(time.Second)
+        results <span class="op">&lt;-</span> j * <span class="num">2</span>
+    }
+}
+
+<span class="kw">func</span> <span class="fn">main</span>() {
+    jobs := <span class="fn">make</span>(<span class="kw">chan</span> <span class="type">int</span>, <span class="num">10</span>)
+    results := <span class="fn">make</span>(<span class="kw">chan</span> <span class="type">int</span>, <span class="num">10</span>)
+
+    <span class="kw">for</span> w := <span class="num">1</span>; w <span class="op">&lt;=</span> <span class="num">3</span>; w++ {
+        <span class="kw">go</span> <span class="fn">worker</span>(w, jobs, results)
+    }
+
+    <span class="kw">for</span> j := <span class="num">1</span>; j <span class="op">&lt;=</span> <span class="num">5</span>; j++ {
+        jobs <span class="op">&lt;-</span> j
+    }
+    <span class="fn">close</span>(jobs)
+
+    <span class="kw">for</span> r := <span class="num">1</span>; r <span class="op">&lt;=</span> <span class="num">5</span>; r++ {
+        <span class="op">&lt;-</span>results
+    }
+}` },
+
+  { id:'go_error', lang:'go', tags:['go','error','handling','wrap','fmt','custom'],
+    desc:'Go error wrapping pattern',
+    code:`<span class="kw">import</span> <span class="str">"fmt"</span>
+
+<span class="kw">type</span> <span class="type">AppError</span> <span class="kw">struct</span> {
+    Code    <span class="type">int</span>
+    Message <span class="type">string</span>
+    Err     <span class="type">error</span>
+}
+
+<span class="kw">func</span> (e *<span class="type">AppError</span>) <span class="fn">Error</span>() <span class="type">string</span> {
+    <span class="kw">return</span> <span class="fn">fmt.Sprintf</span>(<span class="str">"[%d] %s: %v"</span>, e.Code, e.Message, e.Err)
+}
+
+<span class="kw">func</span> <span class="fn">Unwrap</span>(e *<span class="type">AppError</span>) <span class="type">error</span> {
+    <span class="kw">return</span> e.Err
+}
+
+<span class="cmt">// Usage</span>
+<span class="kw">func</span> <span class="fn">doWork</span>() <span class="type">error</span> {
+    <span class="kw">return</span> &amp;<span class="type">AppError</span>{
+        Code:    <span class="num">500</span>,
+        Message: <span class="str">"work failed"</span>,
+        Err:     <span class="fn">fmt.Errorf</span>(<span class="str">"db timeout after 5s"</span>),
+    }
+}` },
+
+  // ===== NODE.JS =====
+  { id:'node_server', lang:'javascript', tags:['node','server','http','express','api','rest','backend','route'],
+    desc:'Minimal Express.js REST API',
+    code:`<span class="kw">import</span> express <span class="kw">from</span> <span class="str">'express'</span>;
+
+<span class="kw">const</span> app = <span class="fn">express</span>();
+app.<span class="fn">use</span>(express.<span class="fn">json</span>());
+
+<span class="kw">let</span> items = [];
+
+app.<span class="fn">get</span>(<span class="str">'/api/items'</span>, (req, res) <span class="op">=></span> {
+  res.<span class="fn">json</span>(items);
+});
+
+app.<span class="fn">post</span>(<span class="str">'/api/items'</span>, (req, res) <span class="op">=></span> {
+  <span class="kw">const</span> item = { id: <span class="type">Date</span>.<span class="fn">now</span>(), ...req.body };
+  items.<span class="fn">push</span>(item);
+  res.<span class="fn">status</span>(<span class="num">201</span>).<span class="fn">json</span>(item);
+});
+
+app.<span class="fn">delete</span>(<span class="str">'/api/items/:id'</span>, (req, res) <span class="op">=></span> {
+  items = items.<span class="fn">filter</span>(i <span class="op">=></span> i.id !== +req.params.id);
+  res.<span class="fn">status</span>(<span class="num">204</span>).<span class="fn">end</span>();
+});
+
+app.<span class="fn">listen</span>(<span class="num">3000</span>, () <span class="op">=></span> <span class="fn">console.log</span>(<span class="str">'Running on :3000'</span>));` },
+
+  { id:'node_middleware', lang:'javascript', tags:['node','middleware','express','auth','logger','error','handler'],
+    desc:'Express middleware patterns',
+    code:`<span class="cmt">// Request logger</span>
+app.<span class="fn">use</span>((req, res, next) <span class="op">=></span> {
+  <span class="kw">const</span> start = <span class="type">Date</span>.<span class="fn">now</span>();
+  res.<span class="fn">on</span>(<span class="str">'finish'</span>, () <span class="op">=></span> {
+    <span class="fn">console.log</span>(<span class="str">\`\${req.method} \${req.url} \${res.statusCode} \${<span class="type">Date</span>.<span class="fn">now</span>()-start}ms\`</span>);
+  });
+  <span class="fn">next</span>();
+});
+
+<span class="cmt">// Error handler (must be last)</span>
+app.<span class="fn">use</span>((err, req, res, next) <span class="op">=></span> {
+  <span class="fn">console.error</span>(err.stack);
+  res.<span class="fn">status</span>(<span class="num">500</span>).<span class="fn">json</span>({ error: <span class="str">'Internal error'</span> });
+});` },
+
+  // More JS patterns
+  { id:'js_state_machine', lang:'javascript', tags:['state','machine','finite','fsm','pattern','transition'],
+    desc:'Finite state machine implementation',
+    code:`<span class="kw">class</span> <span class="type">StateMachine</span> {
+  <span class="fn">constructor</span>(config) {
+    <span class="kw">this</span>.state = config.initial;
+    <span class="kw">this</span>.transitions = config.transitions;
+  }
+
+  <span class="fn">can</span>(action) {
+    <span class="kw">return</span> <span class="bool">!!</span><span class="kw">this</span>.transitions[<span class="kw">this</span>.state]?.[action];
+  }
+
+  <span class="fn">dispatch</span>(action, payload) {
+    <span class="kw">const</span> next = <span class="kw">this</span>.transitions[<span class="kw">this</span>.state]?.[action];
+    <span class="kw">if</span> (!next) <span class="kw">throw new</span> <span class="type">Error</span>(<span class="str">\`Invalid: \${action} in \${<span class="kw">this</span>.state}\`</span>);
+    <span class="kw">const</span> prev = <span class="kw">this</span>.state;
+    <span class="kw">this</span>.state = <span class="kw">typeof</span> next === <span class="str">'function'</span> ? <span class="fn">next</span>(payload) : next;
+    <span class="kw">return</span> { from: prev, to: <span class="kw">this</span>.state, action };
+  }
+}` },
+
+  { id:'js_observer', lang:'javascript', tags:['observer','reactive','proxy','watch','signal','track'],
+    desc:'Reactive observable using Proxy',
+    code:`<span class="kw">function</span> <span class="fn">reactive</span>(obj, onChange) {
+  <span class="kw">return new</span> <span class="type">Proxy</span>(obj, {
+    <span class="fn">set</span>(target, key, value) {
+      <span class="kw">const</span> old = target[key];
+      target[key] = value;
+      <span class="kw">if</span> (old !== value) <span class="fn">onChange</span>(key, old, value);
+      <span class="kw">return true</span>;
+    },
+    <span class="fn">get</span>(target, key) {
+      <span class="kw">const</span> val = target[key];
+      <span class="kw">return</span> <span class="kw">typeof</span> val === <span class="str">'object'</span> <span class="op">&&</span> val !== <span class="bool">null</span>
+        ? <span class="fn">reactive</span>(val, onChange) : val;
+    }
+  });
+}
+
+<span class="cmt">// const state = reactive({ count: 0 }, (k, o, n) => console.log(k, o, '->', n));</span>
+<span class="cmt">// state.count = 1; // logs: count 0 -> 1</span>` },
+
+  { id:'js_validator', lang:'javascript', tags:['validate','validation','schema','form','check','rules'],
+    desc:'Schema-based validator',
+    code:`<span class="kw">function</span> <span class="fn">createValidator</span>(schema) {
+  <span class="kw">return function</span>(data) {
+    <span class="kw">const</span> errors = {};
+    <span class="kw">for</span> (<span class="kw">const</span> [field, rules] <span class="kw">of</span> <span class="type">Object</span>.<span class="fn">entries</span>(schema)) {
+      <span class="kw">for</span> (<span class="kw">const</span> rule <span class="kw">of</span> rules) {
+        <span class="kw">const</span> err = <span class="fn">rule</span>(data[field], data);
+        <span class="kw">if</span> (err) { errors[field] = err; <span class="kw">break</span>; }
+      }
+    }
+    <span class="kw">return</span> <span class="type">Object</span>.<span class="fn">keys</span>(errors).length ? errors : <span class="bool">null</span>;
+  };
+}
+
+<span class="cmt">// const validate = createValidator({</span>
+<span class="cmt">//   email: [v => !v?.includes('@') ? 'Invalid email' : null],</span>
+<span class="cmt">//   age:   [v => v < 18 ? 'Must be 18+' : null],</span>
+<span class="cmt">// });</span>` },
+
+  { id:'py_context', lang:'python', tags:['python','context','manager','with','resource','cleanup'],
+    desc:'Custom context manager for resource cleanup',
+    code:`<span class="kw">from</span> contextlib <span class="kw">import</span> contextmanager
+
+<span class="kw">@contextmanager</span>
+<span class="kw">def</span> <span class="fn">database_connection</span>(dsn):
+    conn = <span class="fn">connect</span>(dsn)
+    <span class="kw">try</span>:
+        <span class="fn">conn.<span class="fn">begin</span>()</span>
+        <span class="kw">yield</span> conn
+        conn.<span class="fn">commit</span>()
+    <span class="kw">except</span> <span class="type">Exception</span>:
+        conn.<span class="fn">rollback</span>()
+        <span class="kw">raise</span>
+    <span class="kw">finally</span>:
+        conn.<span class="fn">close</span>()
+
+<span class="cmt"># Usage:</span>
+<span class="cmt"># with database_connection("postgres://...") as db:</span>
+<span class="cmt">#     db.execute("INSERT INTO ...")</span>` },
+
+  { id:'py_dataclass', lang:'python', tags:['python','dataclass','data','model','struct','class'],
+    desc:'Python dataclass with validation',
+    code:`<span class="kw">from</span> dataclasses <span class="kw">import</span> dataclass, field
+
+<span class="kw">@dataclass</span>
+<span class="kw">class</span> <span class="type">User</span>:
+    name: <span class="type">str</span>
+    email: <span class="type">str</span>
+    age: <span class="type">int</span> = <span class="num">0</span>
+    tags: <span class="type">list</span> = <span class="fn">field</span>(default_factory=<span class="type">list</span>)
+
+    <span class="kw">def</span> <span class="fn">__post_init__</span>(self):
+        <span class="kw">if</span> <span class="str">'@'</span> <span class="kw">not in</span> self.email:
+            <span class="kw">raise</span> <span class="type">ValueError</span>(<span class="str">"Invalid email"</span>)
+        <span class="kw">if</span> self.age <span class="op">&lt;</span> <span class="num">0</span>:
+            <span class="kw">raise</span> <span class="type">ValueError</span>(<span class="str">"Age cannot be negative"</span>)` },
+
+  { id:'sql_cte', lang:'sql', tags:['sql','cte','recursive','hierarchy','tree','with','common','table'],
+    desc:'Recursive CTE for tree/hierarchy traversal',
+    code:`<span class="kw">WITH RECURSIVE</span> hierarchy <span class="kw">AS</span> (
+  <span class="cmt>-- Anchor: top-level nodes</span>
+  <span class="kw">SELECT</span> id, name, parent_id, <span class="num">1</span> <span class="kw">AS</span> depth
+  <span class="kw">FROM</span> categories
+  <span class="kw">WHERE</span> parent_id <span class="kw">IS NULL</span>
+
+  <span class="kw">UNION ALL</span>
+
+  <span class="cmt>-- Recursive: children</span>
+  <span class="kw">SELECT</span> c.id, c.name, c.parent_id, h.depth + <span class="num">1</span>
+  <span class="kw">FROM</span> categories c
+  <span class="kw">JOIN</span> hierarchy h <span class="kw">ON</span> c.parent_id = h.id
+)
+<span class="kw">SELECT</span> * <span class="kw">FROM</span> hierarchy <span class="kw">ORDER BY</span> depth;` },
+
+  { id:'bash_loop', lang:'bash', tags:['bash','loop','batch','parallel','xargs','foreach','iterate'],
+    desc:'Parallel processing in bash with xargs',
+    code:`<span class="cmt"># Process files in parallel (4 at a time)</span>
+<span class="fn">find</span> . -name <span class="str">"*.jpg"</span> -<span class="fn">print0</span> | <span class="fn">xargs</span> -<span class="num">0</span> -P <span class="num">4</span> -I {} <span class="fn">convert</span> {} -resize <span class="num">50%</span> {}.thumb.jpg
+
+<span class="cmt"># Simple parallel loop</span>
+<span class="kw">for</span> i <span class="kw">in</span> $(<span class="fn">seq</span> <span class="num">1</span> <span class="num">10</span>); <span class="kw">do</span>
+  <span class="fn">curl</span> -s <span class="str">"https://api.example.com/item/$i"</span> -o <span class="str">"item_$i.json"</span> &
+<span class="kw">done</span>
+<span class="fn">wait</span>  <span class="cmt"># Wait for all background jobs</span>` },
+
+  { id:'ts_branded', lang:'typescript', tags:['typescript','branded','type','nominal','opaque','id','safe'],
+    desc:'Branded types for type-safe IDs',
+    code:`<span class="kw">type</span> <span class="type">Brand</span>&lt;T, B&gt; = T &amp; { <span class="kw">readonly</span> __brand: B };
+
+<span class="kw">type</span> <span class="type">UserId</span> = <span class="type">Brand</span>&lt;<span class="type">string</span>, <span class="str">'UserId'</span>&gt;;
+<span class="kw">type</span> <span class="type">OrderId</span> = <span class="type">Brand</span>&lt;<span class="type">string</span>, <span class="str">'OrderId'</span>&gt;;
+
+<span class="kw">function</span> <span class="fn">createUserId</span>(id: <span class="type">string</span>): <span class="type">UserId</span> {
+  <span class="kw">return</span> id <span class="kw">as</span> <span class="type">UserId</span>;
+}
+
+<span class="cmt">// This now catches mixing up IDs:</span>
+<span class="kw">function</span> <span class="fn">getUser</span>(id: <span class="type">UserId</span>) { /* ... */ }
+<span class="kw">function</span> <span class="fn">getOrder</span>(id: <span class="type">OrderId</span>) { /* ... */ }
+
+<span class="kw">const</span> uid = <span class="fn">createUserId</span>(<span class="str">"abc"</span>);
+<span class="fn">getUser</span>(uid);     <span class="cmt">// OK</span>
+<span class="fn">getOrder</span>(uid);    <span class="cmt">// Error! Type 'UserId' is not assignable to 'OrderId'</span>` },
+
+  { id:'react_useinterval', lang:'javascript', tags:['react','hook','interval','timer','polling','setinterval'],
+    desc:'useInterval hook that handles cleanup correctly',
+    code:`<span class="kw">import</span> { useRef, useEffect } <span class="kw">from</span> <span class="str">'react'</span>;
+
+<span class="kw">function</span> <span class="fn">useInterval</span>(callback, delay) {
+  <span class="kw">const</span> savedCallback = <span class="fn">useRef</span>();
+
+  <span class="fn">useEffect</span>(() <span class="op">=></span> {
+    savedCallback.current = callback;
+  });
+
+  <span class="fn">useEffect</span>(() <span class="op">=></span> {
+    <span class="kw">if</span> (delay === <span class="bool">null</span>) <span class="kw">return</span>;
+    <span class="kw">const</span> id = <span class="fn">setInterval</span>(() <span class="op">=></span> <span class="fn">savedCallback.current</span>(), delay);
+    <span class="kw">return</span> () <span class="op">=></span> <span class="fn">clearInterval</span>(id);
+  }, [delay]);
+}
+
+<span class="cmt">// useInterval(() => fetchStatus(), 5000);</span>
+<span class="cmt">// Pass null to pause: useInterval(cb, isPaused ? null : 1000);</span>` },
+
+  { id:'js_pipeline', lang:'javascript', tags:['pipeline','compose','function','chain','transform','flow'],
+    desc:'Function pipeline/compose utility',
+    code:`<span class="kw">const</span> <span class="fn">pipe</span> = (...fns) <span class="op">=></span>
+  (input) <span class="op">=></span> fns.<span class="fn">reduce</span>((acc, fn) <span class="op">=></span> <span class="fn">fn</span>(acc), input);
+
+<span class="kw">const</span> <span class="fn">compose</span> = (...fns) <span class="op">=></span>
+  (input) <span class="op">=></span> fns.<span class="fn">reduceRight</span>((acc, fn) <span class="op">=></span> <span class="fn">fn</span>(acc), input);
+
+<span class="cmt">// Usage</span>
+<span class="kw">const</span> process = <span class="fn">pipe</span>(
+  s <span class="op">=></span> s.<span class="fn">trim</span>(),
+  s <span class="op">=></span> s.<span class="fn">toLowerCase</span>(),
+  s <span class="op">=></span> s.<span class="fn">replace</span>(/[^a-z0-9]+/g, <span class="str">'-'</span>),
+  s <span class="op">=></span> s.<span class="fn">replace</span>(/^-|-$/g, <span class="str">''</span>)
+);
+
+<span class="fn">process</span>(<span class="str">'  Hello World!!  '</span>); <span class="cmt">// "hello-world"</span>` },
+
+  { id:'py_generator', lang:'python', tags:['python','generator','yield','lazy','stream','chunk','batch'],
+    desc:'Python generator for chunked/batched processing',
+    code:`<span class="kw">def</span> <span class="fn">chunked</span>(iterable, size):
+    <span class="str">"""Yield chunks of given size from any iterable."""</span>
+    chunk = []
+    <span class="kw">for</span> item <span class="kw">in</span> iterable:
+        chunk.<span class="fn">append</span>(item)
+        <span class="kw">if</span> <span class="fn">len</span>(chunk) == size:
+            <span class="kw">yield</span> chunk
+            chunk = []
+    <span class="kw">if</span> chunk:
+        <span class="kw">yield</span> chunk
+
+<span class="cmt"># Batch DB inserts</span>
+<span class="kw">for</span> batch <span class="kw">in</span> <span class="fn">chunked</span>(all_records, <span class="num">1000</span>):
+    db.<span class="fn">execute_many</span>(<span class="str">"INSERT INTO ..."</span>, batch)` },
+
+  { id:'js_dom', lang:'javascript', tags:['dom','create','element','html','template','dynamic','render'],
+    desc:'DOM element creation helper',
+    code:`<span class="kw">const</span> <span class="fn">h</span> = (tag, props = {}, ...children) <span class="op">=></span> {
+  <span class="kw">const</span> el = document.<span class="fn">createElement</span>(tag);
+  <span class="kw">for</span> (<span class="kw">const</span> [key, val] <span class="kw">of</span> <span class="type">Object</span>.<span class="fn">entries</span>(props)) {
+    <span class="kw">if</span> (key.<span class="fn">startsWith</span>(<span class="str">'on'</span>)) el[key] = val;
+    <span class="kw">else if</span> (key === <span class="str">'style'</span> <span class="op">&&</span> <span class="kw">typeof</span> val === <span class="str">'object'</span>)
+      <span class="type">Object</span>.<span class="fn">assign</span>(el.style, val);
+    <span class="kw">else</span> el.<span class="fn">setAttribute</span>(key, val);
+  }
+  <span class="kw">for</span> (<span class="kw">const</span> child <span class="kw">of</span> children.<span class="fn">flat</span>(<span class="num">Infinity</span>)) {
+    el.<span class="fn">append</span>(<span class="kw">typeof</span> child === <span class="str">'string'</span> ? document.<span class="fn">createTextNode</span>(child) : child);
+  }
+  <span class="kw">return</span> el;
+};
+
+<span class="cmt">// h('div', { class: 'card' }, h('h2', {}, 'Title'), h('p', {}, 'Text'))</span>` },
+
+  { id:'css_truncate', lang:'css', tags:['css','truncate','ellipsis','text','overflow','multiline','clamp'],
+    desc:'Text truncation patterns',
+    code:`<span class="cmt">/* Single line ellipsis */</span>
+<span class="tag">.truncate</span> {
+  <span class="attr">white-space</span>: nowrap;
+  <span class="attr">overflow</span>: hidden;
+  <span class="attr">text-overflow</span>: ellipsis;
+}
+
+<span class="cmt">/* Multi-line clamp (2 lines) */</span>
+<span class="tag">.line-clamp-2</span> {
+  <span class="attr">display</span>: -webkit-box;
+  -webkit-line-clamp: <span class="num">2</span>;
+  -webkit-box-orient: vertical;
+  <span class="attr">overflow</span>: hidden;
+}
+
+<span class="cmt">/* Modern syntax (newer browsers) */</span>
+<span class="tag">.clamp-3</span> {
+  <span class="attr">overflow</span>: hidden;
+  <span class="attr">text-overflow</span>: ellipsis;
+  <span class="fn">display</span>: -webkit-box;
+  -webkit-box-clamp: <span class="num">3</span>;
+  -webkit-box-orient: vertical;
+}` },
+
+  { id:'css_animation', lang:'css', tags:['css','animation','keyframes','fade','slide','enter','exit','transition'],
+    desc:'Reusable CSS animation keyframes',
+    code:`<span class="kw">@keyframes</span> <span class="fn">fadeSlideUp</span> {
+  <span class="kw">from</span> { opacity: <span class="num">0</span>; transform: <span class="fn">translateY</span>(<span class="num">20px</span>); }
+  <span class="kw">to</span>   { opacity: <span class="num">1</span>; transform: <span class="fn">translateY</span>(<span class="num">0</span>); }
+}
+
+<span class="kw">@keyframes</span> <span class="fn">scaleIn</span> {
+  <span class="kw">from</span> { opacity: <span class="num">0</span>; transform: <span class="fn">scale</span>(<span class="num">0.9</span>); }
+  <span class="kw">to</span>   { opacity: <span class="num">1</span>; transform: <span class="fn">scale</span>(<span class="num">1</span>); }
+}
+
+<span class="kw">@keyframes</span> <span class="fn">shimmer</span> {
+  <span class="num">0%</span>   { background-position: -<span class="num">200%</span> <span class="num">0</span>; }
+  <span class="num">100%</span> { background-position: <span class="num">200%</span> <span class="num">0</span>; }
+}
+
+<span class="tag">.animate-in</span> {
+  <span class="attr">animation</span>: fadeSlideUp <span class="num">0.4s</span> ease-out <span class="kw">both</span>;
+}
+
+<span class="tag">.skeleton</span> {
+  <span class="attr">background</span>: <span class="fn">linear-gradient</span>(<span class="num">90deg</span>, #222 <span class="num">25%</span>, #333 <span class="num">50%</span>, #222 <span class="num">75%</span>);
+  <span class="attr">background-size</span>: <span class="num">200%</span> <span class="num">100%</span>;
+  <span class="attr">animation</span>: shimmer <span class="num">1.5s</span> infinite;
+}` },
+
+  { id:'rust_lifetime', lang:'rust', tags:['rust','lifetime','borrow','checker','reference','ownership'],
+    desc:'Rust lifetime annotation patterns',
+    code:`<span class="cmt">// Lifetime on struct — holds a reference</span>
+<span class="kw">struct</span> <span class="type">Tokenizer</span>&lt;<span class="str">'a&gt;</span> {
+    input: &amp;<span class="str">'a</span> <span class="type">str</span>,
+    position: <span class="type">usize</span>,
+}
+
+<span class="kw">impl</span>&lt;<span class="str">'a&gt;</span> <span class="type">Tokenizer</span>&lt;<span class="str">'a&gt;</span> {
+    <span class="kw">fn</span> <span class="fn">new</span>(input: &amp;<span class="str">'a</span> <span class="type">str</span>) -&gt; <span class="type">Self</span> {
+        <span class="type">Tokenizer</span> { input, position: <span class="num">0</span> }
+    }
+    <span class="kw">fn</span> <span class="fn">remaining</span>(&amp;self) -&gt; &amp;<span class="type">str</span> {
+        &amp;self.input[self.position..]
+    }
+}` },
+
+  { id:'go_interface', lang:'go', tags:['go','interface','struct','implementation','implicit','duck','type'],
+    desc:'Go interface patterns',
+    code:`<span class="kw">type</span> <span class="type">Store</span> <span class="kw">interface</span> {
+    <span class="fn">Get</span>(key <span class="type">string</span>) (<span class="type">[]byte</span>, <span class="type">error</span>)
+    <span class="fn">Set</span>(key <span class="type">string</span>, val <span class="type">[]byte</span>) <span class="type">error</span>
+    <span class="fn">Delete</span>(key <span class="type">string</span>) <span class="type">error</span>
+}
+
+<span class="cmt">// Implicitly implements Store — no "implements" keyword</span>
+<span class="kw">type</span> <span class="type">MemoryStore</span> <span class="kw">struct</span> {
+    data <span class="kw">map</span>[<span class="type">string</span>]<span class="type">[]byte</span>
+    mu   <span class="type">sync.RWMutex</span>
+}
+
+<span class="kw">func</span> (m *<span class="type">MemoryStore</span>) <span class="fn">Get</span>(key <span class="type">string</span>) (<span class="type">[]byte</span>, <span class="type">error</span>) {
+    m.mu.<span class="fn">RLock</span>()
+    <span class="kw">defer</span> m.mu.<span class="fn">RUnlock</span>()
+    val, ok := m.data[key]
+    <span class="kw">if</span> !ok { <span class="kw">return nil</span>, <span class="fn">fmt.Errorf</span>(<span class="str">"not found"</span>) }
+    <span class="kw">return</span> val, <span class="kw">nil</span>
+}` },
+
+  { id:'node_stream', lang:'javascript', tags:['node','stream','pipe','transform','readable','writable','large','file'],
+    desc:'Node.js transform stream for processing large data',
+    code:`<span class="kw">import</span> { Transform } <span class="kw">from</span> <span class="str">'stream'</span>;
+<span class="kw">import</span> { createReadStream, createWriteStream } <span class="kw">from</span> <span class="str">'fs'</span>;
+
+<span class="kw">const</span> upperCase = <span class="kw">new</span> <span class="type">Transform</span>({
+  <span class="fn">transform</span>(chunk, encoding, callback) {
+    <span class="kw">this</span>.<span class="fn">push</span>(chunk.<span class="fn">toString</span>().<span class="fn">toUpperCase</span>());
+    <span class="fn">callback</span>();
+  }
+});
+
+<span class="cmt">// Process large file without loading into memory</span>
+<span class="fn">createReadStream</span>(<span class="str">'large.txt'</span>)
+  .<span class="fn">pipe</span>(upperCase)
+  .<span class="fn">pipe</span>(<span class="fn">createWriteStream</span>(<span class="str">'output.txt'</span>));` },
+
+  { id:'node_cron', lang:'javascript', tags:['node','cron','schedule','job','task','timer','recurring','periodic'],
+    desc:'Simple cron-like scheduler in Node.js',
+    code:`<span class="kw">class</span> <span class="type">Scheduler</span> {
+  #jobs = <span class="kw">new</span> <span class="type">Map</span>();
+
+  <span class="fn">every</span>(intervalMs, name, fn) {
+    <span class="kw">const</span> id = <span class="fn">setInterval</span>(fn, intervalMs);
+    <span class="kw">this</span>.#jobs.<span class="fn">set</span>(name, id);
+    <span class="kw">return this</span>;
+  }
+
+  <span class="fn">stop</span>(name) {
+    <span class="kw">if</span> (<span class="kw">this</span>.#jobs.<span class="fn">has</span>(name)) {
+      <span class="fn">clearInterval</span>(<span class="kw">this</span>.#jobs.<span class="fn">get</span>(name));
+      <span class="kw">this</span>.#jobs.<span class="fn">delete</span>(name);
+    }
+    <span class="kw">return this</span>;
+  }
+
+  <span class="fn">stopAll</span>() {
+    <span class="kw">for</span> (<span class="kw">const</span> id <span class="kw">of</span> <span class="kw">this</span>.#jobs.<span class="fn">values</span>()) <span class="fn">clearInterval</span>(id);
+    <span class="kw">this</span>.#jobs.<span class="fn">clear</span>();
+  }
+}` },
+
+  { id:'c_hash_table', lang:'c', tags:['c','hash','table','map','dictionary','data','structure'],
+    desc:'Simple hash table in C',
+    code:`<span class="kw">#define</span> SIZE <span class="num">256</span>
+
+<span class="kw">typedef struct</span> <span class="type">Entry</span> {
+    <span class="kw">char</span> *key;
+    <span class="kw">char</span> *value;
+    <span class="kw">struct</span> <span class="type">Entry</span> *next;
+} <span class="type">Entry</span>;
+
+<span class="kw">static</span> <span class="type">Entry</span> *table[SIZE];
+
+<span class="kw">unsigned int</span> <span class="fn">hash</span>(<span class="kw">const char</span> *s) {
+    <span class="kw">unsigned int</span> h = <span class="num">0</span>;
+    <span class="kw">while</span> (*s) h = h * <span class="num">31</span> + *s++;
+    <span class="kw">return</span> h % SIZE;
+}
+
+<span class="kw">void</span> <span class="fn">set</span>(<span class="kw">const char</span> *key, <span class="kw">const char</span> *val) {
+    <span class="type">Entry</span> *e = <span class="fn">malloc</span>(<span class="kw">sizeof</span>(<span class="type">Entry</span>));
+    e->key = <span class="fn">strdup</span>(key);
+    e->value = <span class="fn">strdup</span>(val);
+    <span class="kw">unsigned int</span> i = <span class="fn">hash</span>(key);
+    e->next = table[i];
+    table[i] = e;
+}` },
+
+  { id:'cpp_template', lang:'cpp', tags:['cpp','c++','template','variadic','fold','parameter','pack','modern'],
+    desc:'C++ variadic template with fold expression',
+    code:`<span class="cmt">// Variadic print function</span>
+<span class="kw">template</span>&lt;<span class="kw">typename</span>... Args&gt;
+<span class="kw">void</span> <span class="fn">print</span>(Args&amp;&amp;... args) {
+    ((<span class="fn">std::cout</span> &lt;&lt; args &lt;&lt; <span class="str">' '</span>), ...);
+    <span class="fn">std::cout</span> &lt;&lt; <span class="str">'\\n'</span>;
+}
+
+<span class="cmt">// Sum any number of arguments</span>
+<span class="kw">template</span>&lt;<span class="kw">typename</span>... Args&gt;
+<span class="kw">auto</span> <span class="fn">sum</span>(Args... args) {
+    <span class="kw">return</span> (args + ...);
+}
+
+<span class="cmt">// Usage</span>
+<span class="fn">print</span>(<span class="str">"hello"</span>, <span class="num">42</span>, <span class="num">3.14</span>);  <span class="cmt">// hello 42 3.14</span>
+<span class="fn">sum</span>(<span class="num">1</span>, <span class="num">2</span>, <span class="num">3</span>, <span class="num">4</span>);          <span class="cmt">// 10</span>` },
+
+  { id:'py_async_cache', lang:'python', tags:['python','async','cache','concurrent','lock','asyncio','coroutine'],
+    desc:'Async cache with lock to prevent stampede',
+    code:`<span class="kw">import</span> asyncio
+
+<span class="kw">class</span> <span class="type">AsyncCache</span>:
+    <span class="kw">def</span> <span class="fn">__init__</span>(self, ttl=<span class="num">60</span>):
+        <span class="kw">self</span>._cache = {}
+        <span class="kw">self</span>._locks = {}
+        <span class="kw">self</span>.ttl = ttl
+
+    <span class="kw">async def</span> <span class="fn">get_or_set</span>(self, key, factory):
+        <span class="kw">if</span> key <span class="kw">in</span> <span class="kw">self</span>._cache:
+            <span class="kw">return</span> <span class="kw">self</span>._cache[key]
+
+        <span class="kw">if</span> key <span class="kw">not in</span> <span class="kw">self</span>._locks:
+            <span class="kw">self</span>._locks[key] = asyncio.<span class="fn">Lock</span>()
+
+        <span class="kw">async with</span> <span class="kw">self</span>._locks[key]:
+            <span class="kw">if</span> key <span class="kw">in</span> <span class="kw">self</span>._cache:
+                <span class="kw">return</span> <span class="kw">self</span>._cache[key]
+            value = <span class="kw">await</span> <span class="fn">factory</span>()
+            <span class="kw">self</span>._cache[key] = value
+            <span class="kw">asyncio</span>.<span class="fn">create_task</span>(<span class="kw">self</span>.<span class="fn">_expire</span>(key))
+            <span class="kw">return</span> value
+
+    <span class="kw">async def</span> <span class="fn">_expire</span>(self, key):
+        <span class="kw">await</span> asyncio.<span class="fn">sleep</span>(<span class="kw">self</span>.ttl)
+        <span class="kw">self</span>._cache.<span class="fn">pop</span>(key, <span class="bool">None</span>)` },
+
+  { id:'sql_pivot', lang:'sql', tags:['sql','pivot','crosstab','row','column','transform','aggregate'],
+    desc:'Pivot rows to columns in SQL',
+    code:`<span class="cmt">-- Pivot: sales by month per product</span>
+<span class="kw">SELECT</span> product,
+  <span class="fn">SUM</span>(<span class="kw">CASE WHEN</span> month = <span class="str">'Jan'</span> <span class="kw">THEN</span> amount <span class="kw">ELSE</span> <span class="num">0</span> <span class="kw">END</span>) <span class="kw">AS</span> jan,
+  <span class="fn">SUM</span>(<span class="kw">CASE WHEN</span> month = <span class="str">'Feb'</span> <span class="kw">THEN</span> amount <span class="kw">ELSE</span> <span class="num">0</span> <span class="kw">END</span>) <span class="kw">AS</span> feb,
+  <span class="fn">SUM</span>(<span class="kw">CASE WHEN</span> month = <span class="str">'Mar'</span> <span class="kw">THEN</span> amount <span class="kw">ELSE</span> <span class="num">0</span> <span class="kw">END</span>) <span class="kw">AS</span> mar
+<span class="kw">FROM</span> sales
+<span class="kw">GROUP BY</span> product
+<span class="kw">ORDER BY</span> product;` },
+
+  { id:'js_websocket', lang:'javascript', tags:['websocket','ws','realtime','socket','connect','reconnect','live'],
+    desc:'WebSocket client with auto-reconnect',
+    code:`<span class="kw">class</span> <span class="type">ReconnectingWS</span> {
+  <span class="fn">constructor</span>(url, { maxRetries = <span class="num">10</span>, retryDelay = <span class="num">2000</span> } = {}) {
+    <span class="kw">this</span>.url = url;
+    <span class="kw">this</span>.maxRetries = maxRetries;
+    <span class="kw">this</span>.retryDelay = retryDelay;
+    <span class="kw">this</span>.handlers = {};
+    <span class="kw">this</span>.<span class="fn">connect</span>();
+  }
+
+  <span class="fn">on</span>(event, fn) {
+    (<span class="kw">this</span>.handlers[event] ||= []).<span class="fn">push</span>(fn);
+  }
+
+  <span class="fn">emit</span>(event, data) {
+    <span class="kw">this</span>.ws?.<span class="fn">send</span>(<span class="type">JSON</span>.<span class="fn">stringify</span>({ event, data }));
+  }
+
+  <span class="fn">connect</span>() {
+    <span class="kw">this</span>.ws = <span class="kw">new</span> <span class="type">WebSocket</span>(<span class="kw">this</span>.url);
+    <span class="kw">this</span>.ws.<span class="fn">onmessage</span> = (e) <span class="op">=></span> {
+      <span class="kw">const</span> { event, data } = <span class="type">JSON</span>.<span class="fn">parse</span>(e.data);
+      <span class="kw">this</span>.handlers[event]?.<span class="fn">forEach</span>(fn <span class="op">=></span> <span class="fn">fn</span>(data));
+    };
+    <span class="kw">this</span>.ws.<span class="fn">onclose</span> = () <span class="op">=></span> {
+      <span class="kw">if</span> (<span class="kw">this</span>.retries++ < <span class="kw">this</span>.maxRetries)
+        <span class="fn">setTimeout</span>(() <span class="op">=></span> <span class="kw">this</span>.<span class="fn">connect</span>(), <span class="kw">this</span>.retryDelay);
+    };
+  }
+}` },
+
+  { id:'react_reducer', lang:'javascript', tags:['react','reducer','useReducer','state','dispatch','action','pattern'],
+    desc:'Complex state with useReducer pattern',
+    code:`<span class="kw">function</span> <span class="fn">reducer</span>(state, action) {
+  <span class="kw">switch</span> (action.type) {
+    <span class="kw">case</span> <span class="str">'ADD'</span>:
+      <span class="kw">return</span> { ...state, items: [...state.items, action.payload] };
+    <span class="kw">case</span> <span class="str">'REMOVE'</span>:
+      <span class="kw">return</span> { ...state, items: state.items.<span class="fn">filter</span>(i <span class="op">=></span> i.id !== action.id) };
+    <span class="kw">case</span> <span class="str">'SET_LOADING'</span>:
+      <span class="kw">return</span> { ...state, loading: action.value };
+    <span class="kw">case</span> <span class="str">'SET_ERROR'</span>:
+      <span class="kw">return</span> { ...state, error: action.message, loading: <span class="bool">false</span> };
+    <span class="kw">default</span>:
+      <span class="kw">return</span> state;
+  }
+}
+
+<span class="kw">const</span> [state, dispatch] = <span class="fn">useReducer</span>(reducer, {
+  items: [], loading: <span class="bool">false</span>, error: <span class="bool">null</span>
+});` },
+
+  { id:'bash_backup', lang:'bash', tags:['bash','backup','compress','tar','gzip','archive','cron'],
+    desc:'Automated backup script with compression',
+    code:`<span class="cmt">#!/bin/bash</span>
+<span class="fn">set</span> -euo pipefail
+
+<span class="kw">SRC</span>=<span class="str">"/data/project"</span>
+<span class="kw">DST</span>=<span class="str">"/backups"</span>
+<span class="kw">DATE</span>=$(<span class="fn">date</span> +%Y-%m-%d_%H%M%S)
+<span class="kw">FILE</span>=<span class="str">"backup_${DATE}.tar.gz"</span>
+<span class="kw">KEEP</span>=<span class="num">7</span>
+
+<span class="fn">mkdir</span> -p <span class="str">"$DST"</span>
+<span class="fn">tar</span> -czf <span class="str">"$DST/$FILE"</span> -C <span class="str">"$(dirname $SRC)"</span> <span class="str">"$(basename $SRC)"</span>
+
+<span class="cmt"># Remove backups older than $KEEP days</span>
+<span class="fn">find</span> <span class="str">"$DST"</span> -name <span class="str">"backup_*.tar.gz"</span> -mtime +<span class="kw">$KEEP</span> -<span class="fn">delete</span>
+
+<span class="fn">echo</span> <span class="str">"Backup complete: $FILE ($(du -h $DST/$FILE | cut -f1))"</span>` },
+
+  { id:'ts_eventmap', lang:'typescript', tags:['typescript','event','map','type','safe','handler','dispatch','strict'],
+    desc:'Type-safe event map pattern',
+    code:`<span class="kw">interface</span> <span class="type">EventMap</span> {
+  <span class="str">'user:login'</span>: { userId: <span class="type">string</span>; timestamp: <span class="type">number</span> };
+  <span class="str">'user:logout'</span>: { userId: <span class="type">string</span> };
+  <span class="str">'page:view'</span>: { url: <span class="type">string</span>; referrer?: <span class="type">string</span> };
+}
+
+<span class="kw">class</span> <span class="type">TypedEmitter</span>&lt;T <span class="kw">extends</span> <span class="type">Record</span>&lt;<span class="type">string</span>, <span class="kw">any</span>&gt;&gt; {
+  #listeners = <span class="kw">new</span> <span class="type">Map</span>&lt;<span class="type">string</span>, <span class="type">Function</span>[]&gt;();
+
+  <span class="fn">on</span>&lt;K <span class="kw">extends keyof</span> T&gt;(event: K, fn: (data: T[K]) <span class="op">=></span> <span class="type">void</span>) {
+    (<span class="kw">this</span>.#listeners.<span class="fn">get</span>(event <span class="kw">as string</span>) ||= []).<span class="fn">push</span>(fn);
+  }
+
+  <span class="fn">emit</span>&lt;K <span class="kw">extends keyof</span> T&gt;(event: K, data: T[K]) {
+    <span class="kw">this</span>.#listeners.<span class="fn">get</span>(event <span class="kw">as string</span>)?.<span class="fn">forEach</span>(fn <span class="op">=></span> <span class="fn">fn</span>(data));
+  }
+}
+
+<span class="cmt">// emitter.on('user:login', e => console.log(e.userId));  // typed!</span>
+<span class="cmt">// emitter.emit('user:login', { userId: 'x', timestamp: 123 }); // must match</span>` },
+
+  { id:'rust_trait', lang:'rust', tags:['rust','trait','impl','generic','polymorphism','behavior'],
+    desc:'Rust trait with default implementation',
+    code:`<span class="kw">trait</span> <span class="type">Summary</span> {
+    <span class="kw">fn</span> <span class="fn">author</span>(&amp;self) -&gt; &amp;<span class="type">str</span>;
+    <span class="kw">fn</span> <span class="fn">content</span>(&amp;self) -&gt; &amp;<span class="type">str</span>;
+
+    <span class="cmt">// Default implementation</span>
+    <span class="kw">fn</span> <span class="fn">summarize</span>(&amp;self) -&gt; <span class="type">String</span> {
+        <span class="fn">format!</span>(<span class="str">"[{}] {}"</span>, self.<span class="fn">author</span>(), self.<span class="fn">content</span>())
+    }
+}
+
+<span class="kw">struct</span> <span class="type">Article</span> {
+    title: <span class="type">String</span>,
+    author: <span class="type">String</span>,
+}
+
+<span class="kw">impl</span> <span class="type">Summary</span> <span class="kw">for</span> <span class="type">Article</span> {
+    <span class="kw">fn</span> <span class="fn">author</span>(&amp;self) -&gt; &amp;<span class="type">str</span> { &amp;self.author }
+    <span class="kw">fn</span> <span class="fn">content</span>(&amp;self) -&gt; &amp;<span class="type">str</span> { &amp;self.title }
+    <span class="cmt">// summarize() uses default impl</span>
+}` },
+
+  { id:'go_middleware', lang:'go', tags:['go','middleware','chain','http','handler','pattern','decorator'],
+    desc:'Go HTTP middleware chain pattern',
+    code:`<span class="kw">type</span> <span class="type">Middleware</span> <span class="kw">func</span>(<span class="type">http.Handler</span>) <span class="type">http.Handler</span>
+
+<span class="kw">func</span> <span class="fn">Chain</span>(handler <span class="type">http.Handler</span>, mids ...<span class="type">Middleware</span>) <span class="type">http.Handler</span> {
+    <span class="kw">for</span> i := <span class="fn">len</span>(mids) - <span class="num">1</span>; i >= <span class="num">0</span>; i-- {
+        handler = <span class="fn">mids[i]</span>(handler)
+    }
+    <span class="kw">return</span> handler
+}
+
+<span class="kw">func</span> <span class="fn">Logger</span>(next <span class="type">http.Handler</span>) <span class="type">http.Handler</span> {
+    <span class="kw">return</span> <span class="type">http.HandlerFunc</span>(<span class="kw">func</span>(w <span class="type">http.ResponseWriter</span>, r *<span class="type">http.Request</span>) {
+        start := time.<span class="fn">Now</span>()
+        next.<span class="fn">ServeHTTP</span>(w, r)
+        <span class="fn">log.Printf</span>(<span class="str">"%s %s %v"</span>, r.Method, r.URL.Path, time.<span class="fn">Since</span>(start))
+    })
+}
+
+<span class="cmt">// mux.Handle("/", Chain(finalHandler, Logger, CORS, Auth))</span>` },
+
+  { id:'js_tree', lang:'javascript', tags:['tree','traverse','dfs','bfs','recursive','hierarchy','nested','walk'],
+    desc:'Tree traversal utilities (DFS + BFS)',
+    code:`<span class="cmt">// DFS - depth first</span>
+<span class="kw">function</span> <span class="fn">dfs</span>(node, visit) {
+  <span class="fn">visit</span>(node);
+  <span class="kw">for</span> (<span class="kw">const</span> child <span class="kw">of</span> node.children ?? []) <span class="fn">dfs</span>(child, visit);
+}
+
+<span class="cmt">// BFS - breadth first</span>
+<span class="kw">function</span> <span class="fn">bfs</span>(root, visit) {
+  <span class="kw">const</span> queue = [root];
+  <span class="kw">while</span> (queue.length) {
+    <span class="kw">const</span> node = queue.<span class="fn">shift</span>();
+    <span class="fn">visit</span>(node);
+    queue.<span class="fn">push</span>(...(node.children ?? []));
+  }
+}
+
+<span class="cmt">// Find node by predicate</span>
+<span class="kw">function</span> <span class="fn">findNode</span>(node, predicate) {
+  <span class="kw">if</span> (<span class="fn">predicate</span>(node)) <span class="kw">return</span> node;
+  <span class="kw">for</span> (<span class="kw">const</span> child <span class="kw">of</span> node.children ?? []) {
+    <span class="kw">const</span> found = <span class="fn">findNode</span>(child, predicate);
+    <span class="kw">if</span> (found) <span class="kw">return</span> found;
+  }
+  <span class="kw">return null</span>;
+}` },
+
+  { id:'py_decorator', lang:'python', tags:['python','decorator','timer','measure','performance','profile','timing'],
+    desc:'Timer decorator for measuring function performance',
+    code:`<span class="kw">import</span> time, functools
+
+<span class="kw">def</span> <span class="fn">timer</span>(func):
+    <span class="str">"""Print execution time of a function."""</span>
+    <span class="kw">@functools.wraps</span>(func)
+    <span class="kw">def</span> <span class="fn">wrapper</span>(*args, **kwargs):
+        start = time.<span class="fn">perf_counter</span>()
+        result = <span class="fn">func</span
